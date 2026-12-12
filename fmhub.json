@@ -1,5 +1,5 @@
 {
-  "what": "An eight-voice DWGS synthesizer after the Korg DW-8000, with 512 programs of its own in eight banks, an arpeggiator, a Euclidean sequencer and chord mode. It plays at once on sixteen waves of its own, or on the ROMs of your own DW-8000; its page edits every parameter, follows the panel, installs the banks and reads presets and tape dumps.",
+  "what": "An eight-voice DWGS synthesizer after the Korg DW-8000: 512 programs of its own in eight banks, an arpeggiator, a Euclidean sequencer and chord mode. It plays at once on waves of its own, or on your own DW-8000's ROMs; its page edits every parameter and installs the banks.",
   "author": "Conte Audio Lab",
   "kinds": [
     "synth"
