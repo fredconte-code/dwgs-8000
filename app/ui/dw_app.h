@@ -45,7 +45,7 @@ typedef struct {
 } dw_settings_t;
 
 enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
-       CMD_ARP_CFG, CMD_SEQ_ON, CMD_SEQ_CFG };
+       CMD_ARP_CFG, CMD_SEQ_ON, CMD_SEQ_CFG, CMD_SEQ_OCTAVE };
 typedef struct {
     uint8_t type, a, b, c;
 } dw_cmd_t;

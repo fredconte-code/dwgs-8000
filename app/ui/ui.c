@@ -838,7 +838,7 @@ static void page_seq(const dw_app_t *a)
 {
     static const char *const DIV[ARP_NDIV] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
     int i, sel = a->seq_sel == SEQ_TRACKS;
-    char t[40];
+    char t[40], key[8];
     header(a, a->seq_on ? "SEQ  PLAY" : "SEQ  STOP");
     for (i = 0; i < SEQ_TRACKS; i++)
         if (gfx_band_hits(20 + i * 44, 40))
@@ -848,16 +848,23 @@ static void page_seq(const dw_app_t *a)
         if (sel)
             gfx_rect(4, 196, 3, 20, C_BLUE);
         if (a->seq.ext) {
-            dw_strcpy(t, "MIDI CLOCK", sizeof t);
+            dw_strcpy(t, "MIDI CLK", sizeof t);
         } else {
             int_text(a->set.arp.bpm, t);
             cat(t, " BPM");
         }
-        cat(t, "   ");
+        cat(t, "  ");
         cat(t, DIV[a->set.seq.div]);
-        cat(t, "   GATE ");
+        cat(t, "  ");
         cat_int(t, a->set.seq.gate);
-        cat(t, "%");
+        cat(t, "%  KEY ");
+        note_text(a->seq.key + 12, key);           /* the name only: "C0" without its "0" */
+        key[dw_streq(key + 1, "0") ? 1 : 2] = 0;
+        cat(t, key);
+        if (a->seq.octave) {
+            cat(t, a->seq.octave > 0 ? " OCT+" : " OCT");
+            cat_int(t, a->seq.octave);
+        }
         gfx_text(14, 203, t, sel ? C_TEXT : C_GREY, 1);
     }
     if (gfx_band_hits(220, 20)) {

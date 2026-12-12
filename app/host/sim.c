@@ -20,7 +20,7 @@
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
  *                         rom_same_as_build (the flash's ROM and the build's data the same), arp_on, arp_note
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
- *                         seq_steps (steps played since it started)
+ *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave
  */
 #include <math.h>
 #include <stddef.h>
@@ -201,6 +201,10 @@ static int expect(const char *what, int want, int line)
         got = app.arp.ext;
     else if (!strcmp(what, "seq_on"))
         got = app.seq_on;
+    else if (!strcmp(what, "seq_key"))
+        got = app.seq.key;
+    else if (!strcmp(what, "seq_octave"))
+        got = app.seq.octave;
     else if (!strcmp(what, "seq_steps"))
         got = (int)app.seq.count;
     else if (!strcmp(what, "store_writes"))

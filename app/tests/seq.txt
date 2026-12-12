@@ -23,6 +23,34 @@ turn SELECT 4
 turn K1 30
 shot seq-clock.png 2
 turn K1 -30
+# a key while it runs sets the pattern's key (its octave does not count), and the key itself does not sound
+key 9 100
+wait 20
+expect seq_key 2
+key 9 0
+key 0 100
+key 0 0
+wait 20
+expect seq_key 5
+midi 90 40 64
+midi 80 40 00
+wait 20
+expect seq_key 4
+# OCT+ and OCT-: the pattern's octave (the keys' octave stays)
+press OCT+
+wait 20
+expect seq_octave 1
+shot seq-key.png 2
+key 0 100
+key 0 0
+wait 20
+expect seq_key 5
+expect seq_octave 1
+press OCT-
+press OCT-
+wait 20
+expect seq_octave -1
+press OCT+
 # away from its page SEQ shows it again; on its page it stops
 press HOME
 press SEQ

@@ -67,10 +67,14 @@ static void seq_cfg(seq_t *s, int field, int v)   /* field: track x NSEQF + SEQF
     }
 }
 
+/* a note from the keys or MIDI: to the arpeggiator when it is on; else, while the sequencer runs, a key that
+ * transposes it (its release still goes to the synth: a note held from before ends); else to the synth */
 static void note_route(dw_app_t *a, int note, int velocity)   /* velocity 0: off */
 {
     if (a->arp.on)
         arp_note(&a->arp, note, velocity);
+    else if (a->seq.running && velocity)
+        seq_key(&a->seq, note);
     else
         arp_emit(a->synth, note, velocity);
 }
@@ -131,6 +135,7 @@ void dw_app_audio(dw_app_t *a, float *out, uint32_t n)
                 arp_free(&a->arp);
             break;
         case CMD_SEQ_CFG: seq_cfg(&a->seq, c.a, c.b); break;
+        case CMD_SEQ_OCTAVE: seq_octave(&a->seq, c.a - 1); break;
         default: break;
         }
     }
@@ -525,7 +530,11 @@ void dw_app_button(dw_app_t *a, int btn, int down)
         break;
     case BTN_OCTDN:
     case BTN_OCTUP: {
-        int o = a->set.octave + (btn == BTN_OCTUP ? 1 : -1);
+        int dir = btn == BTN_OCTUP ? 1 : -1, o = a->set.octave + dir;
+        if (a->seq_on && !a->arp_on) {             /* the sequencer transposing: its octave, not the keys' */
+            push(a, CMD_SEQ_OCTAVE, dir + 1, 0, 0);
+            break;
+        }
         if (o < -2 || o > 2)
             break;
         release_keys(a);

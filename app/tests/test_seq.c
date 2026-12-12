@@ -176,6 +176,36 @@ static void test_clock(void)
     CHECK(!s.ext && ticks_out > 0, "the clock gone: its own tempo again, its ticks handed on");
 }
 
+static void test_transpose(void)
+{
+    seq_t s;
+    uint32_t step = 60u * ARP_RATE / (120 * 4);
+    fresh(&s);
+    s.cfg.t[0] = (seq_track_t){2, 2, 0, 36};
+    s.cfg.t[1] = (seq_track_t){2, 2, 0, 43};
+    seq_set_running(&s, 1);
+    run(&s, step / 2, 120);
+    seq_key(&s, 74);                              /* a D, in any octave: two semitones up */
+    run(&s, step, 120);
+    CHECK(ons(38) == 1 && ons(45) == 1, "a key moves every track: D plays C2, G2 as D2, A2 (%d, %d)", ons(38),
+          ons(45));
+    seq_octave(&s, -1);
+    run(&s, step, 120);
+    CHECK(ons(26) == 1 && ons(33) == 1, "OCT-: an octave down, still in D (%d, %d)", ons(26), ons(33));
+    seq_key(&s, 55);                              /* a G above: the octave stays */
+    run(&s, step, 120);
+    CHECK(ons(31) == 1 && ons(38) == 2, "a G: seven up from C, in the octave OCT chose (%d, %d)", ons(31), ons(38));
+    for (int i = 0; i < 10; i++)
+        seq_octave(&s, 1);
+    CHECK(s.octave == SEQ_OCTAVE_MAX, "OCT+: up to four octaves, no further (%d)", s.octave);
+    s.cfg.t[0].note = 120;
+    run(&s, step, 120);
+    CHECK(ev[nev - 1].note <= 127 && ev[nev - 2].note <= 127, "past 127: folded down by octaves");
+    seq_set_running(&s, 0);
+    seq_set_running(&s, 1);
+    CHECK(s.key == 0 && s.octave == 0, "a new start plays as written");
+}
+
 static void test_defaults(void)
 {
     seq_cfg_t c;
@@ -190,6 +220,7 @@ int main(void)
     test_patterns();
     test_running();
     test_clock();
+    test_transpose();
     test_defaults();
     printf("test_seq: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

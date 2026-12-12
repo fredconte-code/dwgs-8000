@@ -71,15 +71,20 @@ static void silence_all(seq_t *s)
 static void step(seq_t *s, int bpm)
 {
     uint32_t per = 24u / (uint32_t)arp_steps_per_beat(s->cfg.div), len;
-    int t;
+    int t, note;
     len = s->ext && s->clock_period ? s->clock_period * per : PERIOD / ((uint32_t)bpm * 24u) * per;
     for (t = 0; t < SEQ_TRACKS; t++) {
         const seq_track_t *k = &s->cfg.t[t];
         if (!seq_hit(k, (int)(s->count % k->steps)))
             continue;
         silence(s, t);
-        s->emit(s->ctx, k->note, VELOCITY);
-        s->sounding[t] = k->note;
+        note = k->note + s->key + 12 * s->octave;
+        while (note > 127)
+            note -= 12;
+        while (note < 0)
+            note += 12;
+        s->emit(s->ctx, note, VELOCITY);
+        s->sounding[t] = note;
         s->gate_left[t] = len * s->cfg.gate / 100u;
     }
     s->count++;
@@ -98,6 +103,7 @@ void seq_set_running(seq_t *s, int on)
     s->running = on != 0;
     s->ticks = 0;
     s->count = 0;
+    s->key = s->octave = 0;
     s->phase = 0;
     s->restart = s->running;                       /* the first tick (and step) at once */
 }
@@ -153,3 +159,12 @@ void seq_start(seq_t *s)
 }
 
 void seq_stop(seq_t *s) { silence_all(s); }
+
+void seq_key(seq_t *s, int note) { s->key = note % 12; }
+
+void seq_octave(seq_t *s, int dir)
+{
+    int o = s->octave + dir;
+    if (o >= -SEQ_OCTAVE_MAX && o <= SEQ_OCTAVE_MAX)
+        s->octave = o;
+}
