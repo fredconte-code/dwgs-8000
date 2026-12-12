@@ -108,8 +108,8 @@ mounts the repository: keep the checkout where Docker can read it (on macOS, not
 files and its Python.
 
 ```sh
-./build.sh                                  # app/build/dwgs8000.fwsc, identity FM-1_2668300
-./build.sh --release 1.0.0                  # app/build/dwgs8000-1.0.0.fwsc, identity FM-1_26683010000
+./build.sh                                  # app/build/dwgs8000.fwsc, identity FM-1_266800
+./build.sh --release 1.0.1                  # app/build/dwgs8000-1.0.1.fwsc, identity FM-1_2668010001
 base/.venv/bin/python base/tools/fm1_install.py app/build/dwgs8000.fwsc
 ```
 
@@ -123,7 +123,8 @@ blocks lost); the filter is about 400 cycles a voice a sample. A unit whose seco
 (`cpu2_fallback = true`), where eight voices exceed the budget and the oldest is shed.
 
 A public build must not carry Korg data: build it in a tree without `build/gen/dw_data_gen.c` (written only by
-`build_host.sh` with `DW8000_DATA` set); the build then plays only loaded ROMs. The identity is `FM-1_26683` ("CONTE" on a phone's keys) plus the version.
+`build_host.sh` with `DW8000_DATA` set); the build then plays only loaded ROMs. The identity is `FM-1_2668` ("CONT" on a phone's keys) plus the version: ten digits at most after `FM-1_`, the longest
+the Firmware Hub reads (1.0.0's `FM-1_26683010000` was one too many).
 
 ## Open items
 

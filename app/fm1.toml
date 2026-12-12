@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Conte Audio Lab
 # DWGS-8000 for the FM-1: fm1-base's build settings (its tools/build.py; this directory is the app)
 name = "DWGS8000"
-id_prefix = "FM-1_26683"         # package identity ("CONTE" on a phone's keys): dev FM-1_2668300, releases FM-1_26683XXYYZZ
+id_prefix = "FM-1_2668"          # package identity ("CONT" on a phone's keys): dev FM-1_266800, releases FM-1_2668XXYYZZ
+                                 # (ten digits at most after FM-1_: the Firmware Hub reads no longer identity)
 usb_manufacturer = "Conte Audio Lab"
 usb_product = "DWGS-8000"
 title = "DWGS-8000"             # the name hubs show (else usb_manufacturer)
