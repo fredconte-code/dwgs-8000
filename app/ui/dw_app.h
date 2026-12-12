@@ -17,7 +17,7 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 #define KEY_BASE_NOTE 53
 
 enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, NPAGE };
-enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, NGLOBAL };
+enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, GLOBAL_RESTORE, NGLOBAL };
 enum { ARPF_MODE, ARPF_RANGE, ARPF_TEMPO, ARPF_DIV, ARPF_GATE, ARPF_LATCH, NARPF };   /* the ARP page's rows */
 /* the SEQ page: a row a track, then the clock row; a track's fields (K1..K4), the clock row's (K1..K3) */
 enum { SEQF_STEPS, SEQF_PULSES, SEQF_ROTATE, SEQF_NOTE, NSEQF };
@@ -64,6 +64,7 @@ typedef struct {
     int arp_on, seq_on;        /* the UI's view; the arpeggiator and the sequencer themselves are the audio thread's */
     int edited, comparing, hold;
     uint32_t write_armed;      /* SAVE pressed once: the time; 0 none */
+    int restore_bank;          /* GLOBAL's RESTORE BANK: the bank SAVE twice restores (0 A, 1 B) */
     uint32_t now;              /* ms */
     char msg[2][24];
     uint32_t msg_until;

@@ -185,6 +185,25 @@ static int bank_half_save(dw_app_t *a, int b, int h)
     return a->store.save ? a->store.save(STORE_BANK_A0 + 2 * b + h, &half_buf, sizeof half_buf) : -1;
 }
 
+/* a bank back to what the build gives (the factory bank, the own bank, or the init program): its halves in the store
+ * emptied, so the programs written there are gone and a later build's bank shows */
+static void bank_restore(dw_app_t *a, int b)
+{
+    static const uint8_t none = 0;
+    int ok = a->store.save && a->store.save(STORE_BANK_A0 + 2 * b, &none, 0) == 0
+             && a->store.save(STORE_BANK_A0 + 2 * b + 1, &none, 0) == 0;
+    char t[8];
+    a->write_armed = 0;
+    if (ok) {
+        bank_defaults(a, b);
+        if (a->bank_sel == b)
+            dw_app_load_program(a, b, a->prog);
+    }
+    dw_strcpy(t, "BANK A", sizeof t);
+    t[5] = (char)('A' + b);
+    dw_app_say(a, t, ok ? "RESTORED" : "NOT RESTORED");
+}
+
 static void settings_defaults(dw_settings_t *s)
 {
     memset(s, 0, sizeof *s);
@@ -313,7 +332,12 @@ static void global_change(dw_app_t *a, int delta)
     case GLOBAL_ASSIGN:
         dw_app_set_param(a, P_ASSIGN, a->edit.p[P_ASSIGN] + delta);
         break;
-    default:                                       /* HOLD: ALGO up on, down off */
+    case GLOBAL_RESTORE:                           /* ALGO up B, down A */
+        a->restore_bank = delta > 0;
+        a->write_armed = 0;
+        break;
+    case GLOBAL_HOLD:                              /* ALGO up on, down off */
+    default:
         if ((delta > 0) != a->hold) {
             a->hold = delta > 0;
             push(a, CMD_HOLD, a->hold, 0, 0);
@@ -483,7 +507,17 @@ void dw_app_button(dw_app_t *a, int btn, int down)
         dw_app_load_program(a, a->bank_sel ^ 1, a->prog);
         break;
     case BTN_SAVE:
-        if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP || a->page == PAGE_SEQ) {
+        if (a->page == PAGE_GLOBAL && a->global_sel == GLOBAL_RESTORE) {   /* twice: the bank restored */
+            if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {
+                bank_restore(a, a->restore_bank);
+            } else {
+                a->write_armed = a->now ? a->now : 1;
+                dw_strcpy(t, "RESTORE BANK A?", sizeof t);
+                t[13] = (char)('A' + a->restore_bank);
+                dw_app_say(a, t, "SAVE AGAIN");
+                a->msg_until = a->now + WRITE_WINDOW_MS;
+            }
+        } else if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP || a->page == PAGE_SEQ) {
             int ok = settings_save(a) == 0;
             dw_app_say(a, ok ? "SETTINGS" : "SAVE", ok ? "SAVED" : "FAILED");
         } else if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {

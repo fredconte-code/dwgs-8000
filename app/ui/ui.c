@@ -680,18 +680,19 @@ static void page_env(const dw_app_t *a)
 
 static void page_global(const dw_app_t *a)
 {
-    static const char *const NAME[NGLOBAL] = {"MASTER TUNE", "MIDI CHANNEL", "VELOCITY CURVE", "KEY ASSIGN", "HOLD"};
+    static const char *const NAME[NGLOBAL] = {"MASTER TUNE", "MIDI CHANNEL", "VELOCITY CURVE", "KEY ASSIGN", "HOLD",
+                                                  "RESTORE BANK"};
     int i;
     char t[24];
     header(a, "GLOBAL");
     for (i = 0; i < NGLOBAL; i++) {
-        int y = 22 + i * 28, sel = i == a->global_sel;
-        if (!gfx_band_hits(y, 26))
+        int y = 20 + i * 24, sel = i == a->global_sel;
+        if (!gfx_band_hits(y, 22))
             continue;
-        gfx_rect(4, y, 232, 26, sel ? C_PANEL2 : C_PANEL);
+        gfx_rect(4, y, 232, 22, sel ? C_PANEL2 : C_PANEL);
         if (sel)
-            gfx_rect(4, y, 3, 26, C_BLUE);
-        gfx_text(14, y + 10, NAME[i], sel ? C_TEXT : C_GREY, 1);
+            gfx_rect(4, y, 3, 22, C_BLUE);
+        gfx_text(14, y + 8, NAME[i], sel ? C_TEXT : C_GREY, 1);
         switch (i) {
         case GLOBAL_TUNE:
             if (a->set.tune > 0) {
@@ -718,11 +719,14 @@ static void page_global(const dw_app_t *a)
         case GLOBAL_ASSIGN:
             dw_param_text(P_ASSIGN, a->edit.p[P_ASSIGN], t);
             break;
-        default:
+        case GLOBAL_HOLD:
             dw_strcpy(t, a->hold ? "ON" : "OFF", sizeof t);
             break;
+        default:
+            dw_strcpy(t, a->restore_bank ? "B" : "A", sizeof t);
+            break;
         }
-        gfx_text_right(228, y + 7, t, C_ORANGE, 2);
+        gfx_text_right(228, y + 5, t, C_ORANGE, 2);
     }
     if (gfx_band_hits(162, 78)) {
         gfx_text(10, 166, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
