@@ -74,11 +74,21 @@ export function paramChangeIn(b) {
   return [b[5], b[6]];
 }
 
-// a program change (Cn, bank x 64 + program), as the FM-1 sends one when another program plays: [bank, program], or
-// null
-export function programChangeIn(b) {
-  return b.length === 2 && (b[0] & 0xf0) === 0xc0 && b[1] < 128 ? [b[1] >> 6, b[1] & 63] : null;
+// the banks, A..H: a bank select (CC 0) chooses one, the program changes after it count from it (64..127: the next)
+export const BANKS = "ABCDEFGH";
+
+// a bank select (Bn 00 bank), as the FM-1 sends one before a program change: the bank, or null
+export function bankSelectIn(b) {
+  return b.length === 3 && (b[0] & 0xf0) === 0xb0 && b[1] === 0 && b[2] < BANKS.length ? b[2] : null;
 }
+
+// a program change (Cn program): its number, or null
+export function programChangeIn(b) {
+  return b.length === 2 && (b[0] & 0xf0) === 0xc0 && b[1] < 128 ? b[1] : null;
+}
+
+// the messages that choose bank b's program p: its bank select, then its program change
+export const selectProgram = (ch, bank, prog) => [[0xb0 | ch, 0, bank], [0xc0 | ch, prog]];
 
 // every DATA DUMP in a .syx file's bytes, in order
 export function dumpsIn(bytes) {

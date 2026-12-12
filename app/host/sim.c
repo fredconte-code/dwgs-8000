@@ -17,7 +17,7 @@
  *   reboot                start again with what the store and the flash hold
  *   sysexfile FILE.syx    every SysEx frame in the file, in order (the ROM loader's, the DW-8000's)
  *   flashpoke OFF HEX     a byte of the ROM loader's flash region set (a torn or damaged ROM)
- *   expect WHAT N         program (11..88), bank (0/1), param (panel number), value, page, edited, comparing,
+ *   expect WHAT N         program (11..88), bank (0..7: A..H), param (panel number), value, page, edited, comparing,
  *                         voices (sounding), peak_db_min (since the last wav), store_writes, rl_code (the ROM
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
  *                         rom_same_as_build (the flash's ROM and the build's data the same), arp_on, arp_note
@@ -27,7 +27,7 @@
  *                         thread has it), bank_own (bank A's programs that are the own bank's, dw_presets.c),
  *                         tx_params, tx_dumps, tx_programs (what dw_app_tx told the computer, counted since the start),
  *                         tx_param, tx_value (the last parameter change's offset and value), tx_program (the last
- *                         program change's number)
+ *                         program told, bank x 64 + program, from its bank select and program change)
  */
 #include <math.h>
 #include <stddef.h>
@@ -134,7 +134,7 @@ static void frame(void)
 }
 
 /* what the app tells the computer (dw_app_tx), as app.c sends it from the main loop */
-static int tx_params, tx_dumps, tx_programs, tx_param = -1, tx_value = -1, tx_program = -1;
+static int tx_params, tx_dumps, tx_programs, tx_param = -1, tx_value = -1, tx_program = -1, tx_bank;
 static void tell_computer(void)
 {
     uint8_t m[DW_SYSEX_DUMP];
@@ -148,7 +148,9 @@ static void tell_computer(void)
             tx_dumps++;
         } else if (r == 2 && (m[0] & 0xF0) == 0xC0) {
             tx_programs++;
-            tx_program = m[1];
+            tx_program = tx_bank * 64 + m[1];       /* (as bank x 64 + program) */
+        } else if (r == 3 && (m[0] & 0xF0) == 0xB0 && m[1] == 0) {
+            tx_bank = m[2];
         }
     }
 }
@@ -257,7 +259,7 @@ static int expect(const char *what, int want, int line)
     else if (!strcmp(what, "bank_own")) {
         int i;
         for (i = got = 0; i < DW_PROGRAMS; i++)
-            got += !memcmp(&app.bank[0][i], &DW_OWN_BANK[i], sizeof DW_OWN_BANK[i]);
+            got += app.bank_loaded == 0 && !memcmp(&app.bank[i], &DW_OWN_BANK[i], sizeof DW_OWN_BANK[i]);
     }
     else if (!strcmp(what, "seq_steps"))
         got = (int)app.seq.count;

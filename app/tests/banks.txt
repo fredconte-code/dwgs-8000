@@ -1,0 +1,94 @@
+# Eight banks, A..H (only the one playing in RAM): build/sim tests/banks.txt OUT_DIR
+wait 100
+expect bank 0
+# SEL steps through them, the program number kept, and comes round to A
+turn PRESET 4
+expect program 15
+press SEL
+expect bank 1
+press SEL
+press SEL
+press SEL
+press SEL
+press SEL
+press SEL
+expect bank 7
+expect program 15
+shot bank-h.png 2
+press SEL
+expect bank 0
+# SEL held, PRESET chooses the bank (and not the program); SEL's release then does nothing more
+down SEL
+turn PRESET 5
+up SEL
+expect bank 5
+expect program 15
+turn PRESET 1
+expect bank 5
+expect program 16
+# a program written in bank H stays there, after a power cycle too; bank A keeps its own
+down SEL
+turn PRESET 9
+up SEL
+expect bank 7
+turn K1 1
+turn ALGO -70
+turn ALGO 7
+expect value 7
+press SAVE
+press SAVE
+expect edited 0
+reboot
+wait 100
+expect bank 7
+expect program 16
+expect value 7
+down SEL
+turn PRESET -9
+up SEL
+expect bank 0
+expect bank_own 64
+# MIDI: a bank select (CC 0) then program changes count from that bank; 64..127 the next one
+midi B0 00 03
+midi C0 05 00
+expect bank 3
+expect program 16
+midi C0 45 00
+expect bank 4
+expect program 16
+midi B0 00 07
+midi C0 4F 00
+expect bank 7
+expect program 28
+# a bank select past H is left out
+midi B0 00 09
+midi C0 00 00
+expect bank 7
+expect program 11
+# what the panel plays is told as a bank select and a program change (bank G, the fourth: 6 x 64 + 3)
+midi B0 00 00
+down SEL
+turn PRESET -1
+up SEL
+turn PRESET 3
+wait 50
+expect bank 6
+expect tx_program 387
+# GLOBAL's RESTORE BANK reaches H: bank H's program 16 back to the init program (its cutoff 40, not the 7 written)
+press GLO
+turn SELECT -9
+turn SELECT 6
+turn ALGO 9
+press SAVE
+press SAVE
+wait 20
+down SEL
+turn PRESET 1
+up SEL
+turn PRESET -9
+turn PRESET 5
+expect bank 7
+expect program 16
+turn K1 1
+turn K1 -1
+expect value 40

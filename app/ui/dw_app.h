@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Conte Audio Lab */
-/* The instrument around the engine: two banks of 64 programs, the edit buffer with WRITE and COMPARE, the panel's
+/* The instrument around the engine: eight banks of 64 programs (the one playing in RAM), the edit buffer with WRITE and COMPARE, the panel's
  * controls, global settings, and a command queue from the UI thread to the audio thread. Portable: the FM-1 app
  * (app/app.c) and the host simulator (host/sim.c) give it the controls, the clock and a store. */
 #pragma once
@@ -26,8 +26,11 @@ enum { SEQC_TEMPO, SEQC_DIV, SEQC_GATE };
 #define SEQ_ROWS (SEQ_TRACKS + 1)
 enum { CHORDF_KEY, CHORDF_SCALE, CHORDF_TYPE, CHORDF_VOICING, NCHORDF };   /* the CHORD page's rows (K1..K4) */
 
-/* the store's objects: each bank in two halves (an object holds 3840 bytes), then the settings */
-enum { STORE_BANK_A0, STORE_BANK_A1, STORE_BANK_B0, STORE_BANK_B1, STORE_SETTINGS, NSTORE };
+#define DW_BANKS 8             /* A .. H */
+/* the store's objects: each bank in two halves (an object holds 3840 bytes); banks C .. H after the settings, which
+ * came first (an object keeps its number from one release to the next) */
+enum { STORE_BANK_A0, STORE_BANK_A1, STORE_BANK_B0, STORE_BANK_B1, STORE_SETTINGS, STORE_BANK_C0,
+       NSTORE = STORE_BANK_C0 + 2 * (DW_BANKS - 2) };
 
 typedef struct {
     int (*load)(int obj, void *dst, uint32_t max);         /* bytes loaded, < 0 none */
@@ -39,7 +42,7 @@ typedef struct {
     int8_t tune;               /* -31..+31: OS master tune - 31 */
     uint8_t midi_ch;           /* 0 omni, 1..16 */
     int8_t velocity;           /* the keys' velocity curve, -5..+5 */
-    uint8_t bank, prog;        /* the last program played */
+    uint8_t bank, prog;        /* the last program played (bank 0..7) */
     int8_t octave;
     arp_cfg_t arp;             /* the arpeggiator's settings (it starts off); its bpm is the instrument's tempo */
     seq_cfg_t seq;             /* the sequencer's pattern (it starts stopped) */
@@ -59,17 +62,21 @@ typedef struct {
 typedef struct {
     dw_synth_t *synth;
     dw_store_t store;
-    dw_program_t bank[2][DW_PROGRAMS];
+    dw_program_t bank[DW_PROGRAMS];   /* the bank playing (bank_loaded); the others are in the store */
+    int bank_loaded;           /* -1 none yet */
     dw_program_t edit;         /* what plays: the program as loaded, then edited */
     dw_program_t stored;       /* the slot's program, for COMPARE */
     dw_settings_t set;
-    int bank_sel, prog;        /* 0/1, 0..63 */
+    int bank_sel, prog;        /* 0..7 (A..H), 0..63 */
     int param;                 /* the selected parameter (index) */
     int page, global_sel, arp_sel, seq_sel, chord_sel;
     int arp_on, seq_on, chord_on;   /* the UI's view; the arpeggiator, sequencer and chords are the audio thread's */
     int edited, comparing, hold;
     uint32_t write_armed;      /* SAVE pressed once: the time; 0 none */
-    int restore_bank;          /* GLOBAL's RESTORE BANK: the bank SAVE twice restores (0 A, 1 B) */
+    int restore_bank;          /* GLOBAL's RESTORE BANK: the bank SAVE twice restores (0 A .. 7 H) */
+    uint32_t sel_down;         /* when SEL went down (ms | 1); 0 up */
+    int sel_turned;            /* PRESET turned while SEL was held (the bank chosen so): its release does nothing more */
+    int midi_bank;             /* the last MIDI bank select (CC 0), 0..7: a program change's bank counts from it */
     uint32_t rec_down, edit_down;   /* when REC and EDIT went down (ms | 1); 0 up */
     int rec_keyed;             /* a key pressed while REC was held set the chords' key: its release does nothing more */
     int edit_held;             /* EDIT held long enough: COMPARE toggled, its release does nothing more */
@@ -84,6 +91,7 @@ typedef struct {
     int factory_banks;
     uint8_t told[DW_NPARAM];   /* the values the computer was last told or told us (dw_app_tx) */
     int told_prog;             /* and the program: bank x 64 + program */
+    int told_bank_sent;        /* a program to tell: its bank select sent, its program change next */
     arp_t arp;
     seq_t seq;
     chord_t chord;
@@ -107,9 +115,9 @@ void dw_app_midi_audio(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);
 int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
 /* the panel's changes for the computer (the editor page follows them), from the main loop while it reads: the next
  * message due into out (at most DW_SYSEX_DUMP bytes), its length, 0 none. A PARAMETER CHANGE (F0 42 3n 03 41 offset
- * value F7) for a value changed; a DATA DUMP when several changed at once (COMPARE, a restore); a program change
- * (2 bytes: Cn, bank x 64 + program) when another program plays, after which the page asks for its dump. What the
- * computer sent is not told back */
+ * value F7) for a value changed; a DATA DUMP when several changed at once (COMPARE, a restore); when another program
+ * plays, a bank select (3 bytes: Bn 00 bank) then a program change (2 bytes: Cn program), after which the page asks
+ * for its dump. What the computer sent is not told back */
 int dw_app_tx(dw_app_t *a, uint8_t *out);
 void dw_app_audio(dw_app_t *a, float *out, float *right, uint32_t n);  /* the audio thread: the queue, then render
                                                                         * (right 0: mono into out) */

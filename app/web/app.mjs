@@ -3,7 +3,7 @@
 // (romsysex.mjs) and the presets, over Web MIDI to the FM-1.
 import * as R from "./romsysex.mjs";
 import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, isVoiceMessage, programNumber,
-  paramChangeIn, programChangeIn } from "./params.mjs";
+  paramChangeIn, programChangeIn, bankSelectIn, selectProgram, BANKS } from "./params.mjs";
 import { decodeTape, wavSamples } from "./tape.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +20,7 @@ const state = {
 };
 
 /* ---------------------------------------------------------------- MIDI --- */
-const midi = { access: null, input: null, output: null, waiters: [] };
+const midi = { access: null, input: null, output: null, waiters: [], bank: 0 };   // bank: the FM-1's last bank select
 
 function send(bytes) {
   if (!midi.output) throw new Error("not connected");
@@ -66,9 +66,12 @@ function onMessage(e) {
     state.sel = i;
     render();
   }
+  const bank = bankSelectIn(b);
+  if (bank !== null) midi.bank = bank;
   const program = programChangeIn(b);
-  if (program) {
-    [state.bank, state.prog] = program;
+  if (program !== null) {
+    state.bank = Math.min(BANKS.length - 1, midi.bank + (program >> 6));
+    state.prog = program & 63;
     state.stored = null;
     showCompare(false);
     render();
@@ -338,10 +341,10 @@ function drawWave() {
   g.stroke();
 }
 
-/* programs: bank A/B and the two digits, as the panel's BANK and PROGRAM keys */
+/* programs: the banks A..H and the two digits, as the panel's BANK and PROGRAM keys */
 function buildPrograms() {
-  ["A", "B"].forEach((n, i) => {
-    const b = key(`BANK ${n}`, () => choose(i, state.prog));
+  [...BANKS].forEach((n, i) => {
+    const b = key(n, () => choose(i, state.prog));
     b.dataset.bank = i;
     $("banks-ab").append(b);
   });
@@ -371,7 +374,7 @@ async function choose(bank, prog) {
   setCompare(false);
   render();
   if (!midi.output) return;
-  send([0xc0 | CH, bank * 64 + prog]);
+  for (const m of selectProgram(CH, bank, prog)) send(m);
   await sleep(120);
   sync();
 }
@@ -394,7 +397,7 @@ async function write() {
   $("write").setAttribute("aria-pressed", "true");
   setTimeout(() => $("write").setAttribute("aria-pressed", "false"), 600);
   if (r === 0x21) state.stored = state.values.slice();
-  link(r === 0x21 ? "on" : "warn", r === 0x21 ? `Written to ${"AB"[state.bank]}${programNumber(state.prog)}` : "Write failed");
+  link(r === 0x21 ? "on" : "warn", r === 0x21 ? `Written to ${BANKS[state.bank]}${programNumber(state.prog)}` : "Write failed");
 }
 
 /* ---------------------------------------------------------------- the ROMs --- */
@@ -560,15 +563,15 @@ async function sendPresets() {
   busy = true;
   try {
     for (let i = 0; i < n; i++) {
-      send([0xc0 | CH, bank * 64 + i]);
+      for (const m of selectProgram(CH, bank, i)) send(m);
       await sleep(60);
       send(sx.dataLoad(CH, syxDumps[i]));
       send(sx.writeRequest(CH, i));
       const r = await expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
       if (r !== 0x21) throw new Error(`program ${programNumber(i)} not written`);
-      status("syx-status", `Writing ${"AB"[bank]}${programNumber(i)}…`);
+      status("syx-status", `Writing ${BANKS[bank]}${programNumber(i)}…`);
     }
-    status("syx-status", `${n} programs written to bank ${"AB"[bank]}`, "ok");
+    status("syx-status", `${n} programs written to bank ${BANKS[bank]}`, "ok");
   } catch (e) {
     status("syx-status", e.message, "bad");
   } finally {
@@ -583,19 +586,19 @@ async function backup() {
   busy = true;
   try {
     for (let i = 0; i < 64; i++) {
-      send([0xc0 | CH, bank * 64 + i]);
+      for (const m of selectProgram(CH, bank, i)) send(m);
       await sleep(80);
       send(sx.dumpRequest(CH));
       const v = await expect((b) => dumpValues(b), 1500);
       if (!v) throw new Error(`program ${programNumber(i)} did not answer`);
       frames.push(...sx.dataLoad(CH, v));
-      status("bak-status", `Reading ${"AB"[bank]}${programNumber(i)}…`);
+      status("bak-status", `Reading ${BANKS[bank]}${programNumber(i)}…`);
     }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([Uint8Array.from(frames)], { type: "application/octet-stream" }));
-    a.download = `dwgs-8000-bank-${"ab"[bank]}.syx`;
+    a.download = `dwgs-8000-bank-${BANKS[bank].toLowerCase()}.syx`;
     a.click();
-    status("bak-status", `Bank ${"AB"[bank]} saved`, "ok");
+    status("bak-status", `Bank ${BANKS[bank]} saved`, "ok");
   } catch (e) {
     status("bak-status", e.message, "bad");
   } finally {

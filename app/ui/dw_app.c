@@ -180,11 +180,13 @@ static void bank_defaults(dw_app_t *a, int b)
         if (!f && b == 0 && !dw_factory_banks())
             f = &DW_OWN_BANK[i];                   /* no factory bank: our own in bank A */
         if (f)
-            a->bank[b][i] = *f;
+            a->bank[i] = *f;
         else
-            dw_program_init(&a->bank[b][i]);
+            dw_program_init(&a->bank[i]);
     }
 }
+
+static int bank_obj(int b, int h) { return b < 2 ? STORE_BANK_A0 + 2 * b + h : STORE_BANK_C0 + 2 * (b - 2) + h; }
 
 static struct {
     uint32_t magic;
@@ -194,21 +196,30 @@ static struct {
 static int bank_half_load(dw_app_t *a, int b, int h)
 {
     int i;
-    if (!a->store.load || a->store.load(STORE_BANK_A0 + 2 * b + h, &half_buf, sizeof half_buf) != (int)sizeof half_buf
+    if (!a->store.load || a->store.load(bank_obj(b, h), &half_buf, sizeof half_buf) != (int)sizeof half_buf
         || half_buf.magic != BANK_MAGIC)
         return -1;
     for (i = 0; i < HALF; i++)
         if (!dw_program_valid(&half_buf.p[i]))
             return -1;
-    memcpy(&a->bank[b][h * HALF], half_buf.p, sizeof half_buf.p);
+    memcpy(&a->bank[h * HALF], half_buf.p, sizeof half_buf.p);
     return 0;
 }
 
-static int bank_half_save(dw_app_t *a, int b, int h)
+/* bank b into RAM: what the build gives, then the halves written in the store over it */
+static void bank_load(dw_app_t *a, int b)
+{
+    bank_defaults(a, b);
+    bank_half_load(a, b, 0);
+    bank_half_load(a, b, 1);
+    a->bank_loaded = b;
+}
+
+static int bank_half_save(dw_app_t *a, int h)  /* of the bank in RAM */
 {
     half_buf.magic = BANK_MAGIC;
-    memcpy(half_buf.p, &a->bank[b][h * HALF], sizeof half_buf.p);
-    return a->store.save ? a->store.save(STORE_BANK_A0 + 2 * b + h, &half_buf, sizeof half_buf) : -1;
+    memcpy(half_buf.p, &a->bank[h * HALF], sizeof half_buf.p);
+    return a->store.save ? a->store.save(bank_obj(a->bank_loaded, h), &half_buf, sizeof half_buf) : -1;
 }
 
 /* a bank back to what the build gives (the factory bank, the own bank, or the init program): its halves in the store
@@ -216,14 +227,12 @@ static int bank_half_save(dw_app_t *a, int b, int h)
 static void bank_restore(dw_app_t *a, int b)
 {
     static const uint8_t none = 0;
-    int ok = a->store.save && a->store.save(STORE_BANK_A0 + 2 * b, &none, 0) == 0
-             && a->store.save(STORE_BANK_A0 + 2 * b + 1, &none, 0) == 0;
+    int ok = a->store.save && a->store.save(bank_obj(b, 0), &none, 0) == 0 && a->store.save(bank_obj(b, 1), &none, 0) == 0;
     char t[8];
     a->write_armed = 0;
-    if (ok) {
-        bank_defaults(a, b);
-        if (a->bank_sel == b)
-            dw_app_load_program(a, b, a->prog);
+    if (ok && a->bank_loaded == b) {
+        bank_load(a, b);
+        dw_app_load_program(a, b, a->prog);
     }
     dw_strcpy(t, "BANK A", sizeof t);
     t[5] = (char)('A' + b);
@@ -243,7 +252,7 @@ static void settings_load(dw_app_t *a)
 {
     dw_settings_t *s = &a->set;
     if (!a->store.load || a->store.load(STORE_SETTINGS, s, sizeof *s) != (int)sizeof *s || s->magic != SETTINGS_MAGIC
-        || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank > 1
+        || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank >= DW_BANKS
         || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp)
         || !seq_cfg_valid(&s->seq))
         settings_defaults(s);
@@ -264,9 +273,11 @@ void dw_app_say(dw_app_t *a, const char *l1, const char *l2)
 
 void dw_app_load_program(dw_app_t *a, int bank, int prog)
 {
-    a->bank_sel = bank & 1;
+    a->bank_sel = bank < 0 ? 0 : bank >= DW_BANKS ? DW_BANKS - 1 : bank;
     a->prog = prog < 0 ? 0 : prog >= DW_PROGRAMS ? DW_PROGRAMS - 1 : prog;
-    a->edit = a->stored = a->bank[a->bank_sel][a->prog];
+    if (a->bank_loaded != a->bank_sel)
+        bank_load(a, a->bank_sel);
+    a->edit = a->stored = a->bank[a->prog];
     a->edited = a->comparing = 0;
     a->write_armed = 0;
     a->set.bank = (uint8_t)a->bank_sel;
@@ -283,6 +294,7 @@ static void told_all(dw_app_t *a)
 {
     int i;
     a->told_prog = a->bank_sel * DW_PROGRAMS + a->prog;
+    a->told_bank_sent = 0;
     for (i = 0; i < DW_NPARAM; i++)
         a->told[i] = (uint8_t)dw_app_value(a, i);
 }
@@ -322,7 +334,7 @@ static int write_program(dw_app_t *a)          /* 0 written */
 {
     char t[24] = "WRITTEN ";
     int n = dw_program_number(a->prog);
-    a->bank[a->bank_sel][a->prog] = a->edit;
+    a->bank[a->prog] = a->edit;
     a->stored = a->edit;
     a->edited = 0;
     a->write_armed = 0;
@@ -330,7 +342,7 @@ static int write_program(dw_app_t *a)          /* 0 written */
     t[9] = (char)('0' + n / 10);
     t[10] = (char)('0' + n % 10);
     t[11] = 0;
-    if (bank_half_save(a, a->bank_sel, a->prog / HALF) == 0 && settings_save(a) == 0) {
+    if (bank_half_save(a, a->prog / HALF) == 0 && settings_save(a) == 0) {
         dw_app_say(a, t, "");
         return 0;
     }
@@ -375,8 +387,9 @@ static void global_change(dw_app_t *a, int delta)
         a->set.mono = delta < 0;
         push(a, CMD_MONO, a->set.mono, 0, 0);
         break;
-    case GLOBAL_RESTORE:                           /* ALGO up B, down A */
-        a->restore_bank = delta > 0;
+    case GLOBAL_RESTORE:                           /* ALGO: the bank, A .. H */
+        a->restore_bank += delta;
+        a->restore_bank = a->restore_bank < 0 ? 0 : a->restore_bank >= DW_BANKS ? DW_BANKS - 1 : a->restore_bank;
         a->write_armed = 0;
         break;
     case GLOBAL_HOLD:                              /* ALGO up on, down off */
@@ -537,6 +550,11 @@ void dw_app_enc(dw_app_t *a, int enc, int delta)
     switch (enc) {
     case ENC_PRESET: {
         int p = a->prog + delta;
+        if (a->sel_down) {                         /* SEL held: the bank, the same program number in it */
+            a->sel_turned = 1;
+            dw_app_load_program(a, clampi(a->bank_sel + delta, 0, DW_BANKS - 1), a->prog);
+            break;
+        }
         dw_app_load_program(a, a->bank_sel, p < 0 ? 0 : p >= DW_PROGRAMS ? DW_PROGRAMS - 1 : p);
         break;
     }
@@ -591,6 +609,17 @@ void dw_app_button(dw_app_t *a, int btn, int down)
     a->dirty = 1;
     /* REC: a tap, chord mode (as ARP); held, a key sets the chords' key (dw_app_key). EDIT: a tap, the grid; held
      * 0.5 s, COMPARE (dw_app_time). Both act on release unless their hold did */
+    if (btn == BTN_SEL) {                          /* a tap, the next bank; held, PRESET chooses one (dw_app_enc) */
+        if (down) {
+            a->sel_down = a->now | 1u;
+            a->sel_turned = 0;
+        } else if (a->sel_down) {
+            a->sel_down = 0;
+            if (!a->sel_turned)
+                dw_app_load_program(a, (a->bank_sel + 1) % DW_BANKS, a->prog);
+        }
+        return;
+    }
     if (btn == BTN_REC || btn == BTN_EDIT) {
         uint32_t *at = btn == BTN_REC ? &a->rec_down : &a->edit_down;
         if (down) {
@@ -629,9 +658,6 @@ void dw_app_button(dw_app_t *a, int btn, int down)
     case BTN_FX:
         a->page = PAGE_MAIN;
         dw_app_select_param(a, a->param >= P_DL_TIME && a->param < P_DL_LEVEL ? a->param + 1 : P_DL_TIME);
-        break;
-    case BTN_SEL:
-        dw_app_load_program(a, a->bank_sel ^ 1, a->prog);
         break;
     case BTN_SAVE:
         if (a->page == PAGE_GLOBAL && a->global_sel == GLOBAL_RESTORE) {   /* twice: the bank restored */
@@ -727,8 +753,13 @@ void dw_app_midi(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
         return;
     if (a->set.midi_ch && (st & 0x0F) != a->set.midi_ch - 1)
         return;
-    if ((st & 0xF0) == 0xC0) {                     /* program change: 0..63 bank A, 64..127 bank B */
-        dw_app_load_program(a, d1 >> 6, d1 & 63);
+    if ((st & 0xF0) == 0xB0 && d1 == 0) {          /* bank select: A .. H (0 .. 7) for the program changes after */
+        if (d2 < DW_BANKS)
+            a->midi_bank = d2;
+        return;
+    }
+    if ((st & 0xF0) == 0xC0) {                     /* program change: 0..63 in the bank selected, 64..127 the next */
+        dw_app_load_program(a, a->midi_bank + (d1 >> 6), d1 & 63);
         told_all(a);                               /* the sender knows (and asks for the dump it wants) */
         return;
     }
@@ -812,10 +843,17 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
 int dw_app_tx(dw_app_t *a, uint8_t *out)
 {
     int ch = a->set.midi_ch ? a->set.midi_ch - 1 : 0, prog = a->bank_sel * DW_PROGRAMS + a->prog, i, n = 0, first = -1;
-    if (prog != a->told_prog) {
+    if (prog != a->told_prog) {                    /* another program: its bank select, then its program change */
+        if (!a->told_bank_sent) {
+            a->told_bank_sent = 1;
+            out[0] = (uint8_t)(0xB0 | ch);
+            out[1] = 0;
+            out[2] = (uint8_t)a->bank_sel;
+            return 3;
+        }
         told_all(a);
         out[0] = (uint8_t)(0xC0 | ch);
-        out[1] = (uint8_t)prog;
+        out[1] = (uint8_t)a->prog;
         return 2;
     }
     for (i = 0; i < DW_NPARAM; i++)
@@ -897,7 +935,6 @@ int dw_app_lit_buttons(const dw_app_t *a)
 
 void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
 {
-    int b, h;
     memset(a, 0, sizeof *a);
     a->synth = synth;
     if (store)
@@ -910,11 +947,7 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
     a->arp.cfg = a->set.arp;
     seq_init(&a->seq, seq_emit, seq_tick, a);
     a->seq.cfg = a->set.seq;
-    for (b = 0; b < 2; b++) {
-        bank_defaults(a, b);
-        for (h = 0; h < 2; h++)
-            bank_half_load(a, b, h);
-    }
+    a->bank_loaded = -1;                           /* (dw_app_load_program loads it) */
     a->param = P_CUTOFF;
     push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
     dw_app_load_program(a, a->set.bank, a->set.prog);

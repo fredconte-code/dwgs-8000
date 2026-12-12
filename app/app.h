@@ -18,10 +18,15 @@ int app_sysex(const uint8_t *p, uint32_t n);
 #define APP_SPLASH                       /* the boot screen: the logotype over the sixteen DWGS waves (ui/splash.c) */
 void app_splash(void);
 
-/* the store: the four bank halves and the settings (ui/dw_app.h STORE_*), the panel calibration and Bluetooth's
- * pairings (the platform's); two 4 KiB sectors each */
-enum { OBJ_BANK_A0, OBJ_BANK_A1, OBJ_BANK_B0, OBJ_BANK_B1, OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_NOBJ };
-#define APP_STORE_MAP {0xD4000u, 0xD6000u, 0xD8000u, 0xDA000u, 0xFC000u, 0xDC000u, 0xDE000u}
+/* the store: banks A and B's halves and the settings (ui/dw_app.h STORE_*), the panel calibration and Bluetooth's
+ * pairings (the platform's), then banks C .. H's halves (added later: the numbers before them kept); two 4 KiB sectors
+ * each. C .. H fill the data area between the ROM loader's region (to 0xBC000) and A's first half */
+enum { OBJ_BANK_A0, OBJ_BANK_A1, OBJ_BANK_B0, OBJ_BANK_B1, OBJ_SETTINGS, OBJ_PANEL, OBJ_BLE, OBJ_BANK_C0, OBJ_BANK_C1,
+       OBJ_BANK_D0, OBJ_BANK_D1, OBJ_BANK_E0, OBJ_BANK_E1, OBJ_BANK_F0, OBJ_BANK_F1, OBJ_BANK_G0, OBJ_BANK_G1,
+       OBJ_BANK_H0, OBJ_BANK_H1, OBJ_NOBJ };
+#define APP_STORE_MAP {0xD4000u, 0xD6000u, 0xD8000u, 0xDA000u, 0xFC000u, 0xDC000u, 0xDE000u, \
+                       0xBC000u, 0xBE000u, 0xC0000u, 0xC2000u, 0xC4000u, 0xC6000u, 0xC8000u, 0xCA000u, \
+                       0xCC000u, 0xCE000u, 0xD0000u, 0xD2000u}
 
 /* the contract: the platform calls these */
 void app_init(void);

@@ -2,7 +2,8 @@
 // The page's parameter table (web/params.mjs) against the engine's (engine/dw_params.c): the same parameters, in
 // the same order, with the same ranges and panel numbers. node tests/params.mjs
 import { readFileSync } from "node:fs";
-import { PARAMS, dumpsIn, isVoiceMessage, paramChangeIn, programChangeIn, sx, valueText } from "../web/params.mjs";
+import { PARAMS, bankSelectIn, dumpsIn, isVoiceMessage, paramChangeIn, programChangeIn, selectProgram, sx, valueText }
+  from "../web/params.mjs";
 
 const src = readFileSync(new URL("../engine/dw_params.c", import.meta.url), "utf8");
 const c = [...src.matchAll(/\{"([^"]+)", "([^"]+)", (\d+), (\d+)\}/g)].map((m) => [m[1], m[2], +m[3], +m[4]]);
@@ -25,7 +26,9 @@ check(JSON.stringify(paramChangeIn(Uint8Array.from(sx.paramChange(3, 15, 40)))) 
   "a parameter change from the FM-1 read (any channel)");
 check(paramChangeIn(Uint8Array.from(sx.paramChange(0, 16, 32))) === null && paramChangeIn(Uint8Array.from(dump)) === null,
   "a value past its range, or another frame, is not one");
-check(JSON.stringify(programChangeIn(Uint8Array.from([0xc0, 75]))) === "[1,11]" && programChangeIn([0x90, 1]) === null,
-  "a program change from the FM-1: bank B, its twelfth program");
+const [bs, pc] = selectProgram(0, 7, 11).map((m) => Uint8Array.from(m));
+check(bankSelectIn(bs) === 7 && programChangeIn(pc) === 11, "bank H's twelfth program: a bank select, a program change");
+check(bankSelectIn(Uint8Array.from([0xb0, 0, 8])) === null && bankSelectIn(Uint8Array.from([0xb0, 7, 3])) === null &&
+  programChangeIn([0x90, 1]) === null, "a bank past H, another controller, a note: none of them");
 console.log(`params: ${checks} checks, ${fails} failed`);
 process.exit(fails ? 1 : 0);

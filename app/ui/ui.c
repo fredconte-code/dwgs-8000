@@ -331,7 +331,8 @@ static void readout(int x, int w, const char *label, const int *glyphs, int n, i
 static void readouts(const dw_app_t *a)
 {
     int g[3], n = dw_program_number(a->prog), panel = DW_PARAM[a->param].panel, v = dw_app_value(a, a->param);
-    g[0] = a->bank_sel ? 0x7C : 0x77;           /* b, A */
+    static const int BANK_GLYPH[DW_BANKS] = {0x77, 0x7C, 0x39, 0x5E, 0x79, 0x71, 0x3D, 0x76};   /* A b C d E F G H */
+    g[0] = BANK_GLYPH[a->bank_sel % DW_BANKS];
     g[1] = n / 10;
     g[2] = n % 10;
     readout(4, 74, "PROGRAM", g, 3, 1);
@@ -726,7 +727,8 @@ static void page_global(const dw_app_t *a)
             dw_strcpy(t, a->set.mono ? "OFF" : "ON", sizeof t);
             break;
         default:
-            dw_strcpy(t, a->restore_bank ? "B" : "A", sizeof t);
+            t[0] = (char)('A' + a->restore_bank);
+            t[1] = 0;
             break;
         }
         gfx_text_right(228, y + 3, t, C_ORANGE, 2);

@@ -71,7 +71,7 @@
       <div class="programs">
         <div class="group">
           <span class="cap line">BANK</span>
-          <div class="row" id="banks-ab"></div>
+          <div class="banks" id="banks-ab"></div>
         </div>
         <div class="group">
           <span class="cap line">PROGRAM 11 &ndash; 88</span>
@@ -134,7 +134,7 @@
             <span id="syx-name">Pick a .syx or a tape .wav</span>
           </label>
           <div class="actions">
-            <select id="syx-bank" aria-label="Bank to write to"><option value="0">Bank A</option><option value="1">Bank B</option></select>
+            <select id="syx-bank" aria-label="Bank to write to"><option value="0">Bank A</option><option value="1">Bank B</option><option value="2">Bank C</option><option value="3">Bank D</option><option value="4">Bank E</option><option value="5">Bank F</option><option value="6">Bank G</option><option value="7">Bank H</option></select>
             <button class="key wide" id="syx-send" disabled>Send</button>
             <span id="syx-status" class="status"></span>
           </div>
@@ -144,7 +144,7 @@
           <p>Reads the 64 programs of a bank, one by one, and saves them as a <code>.syx</code> file you can send
             back later, here or to a DW-8000.</p>
           <div class="actions">
-            <select id="bak-bank" aria-label="Bank to back up"><option value="0">Bank A</option><option value="1">Bank B</option></select>
+            <select id="bak-bank" aria-label="Bank to back up"><option value="0">Bank A</option><option value="1">Bank B</option><option value="2">Bank C</option><option value="3">Bank D</option><option value="4">Bank E</option><option value="5">Bank F</option><option value="6">Bank G</option><option value="7">Bank H</option></select>
             <button class="key wide" id="bak-go">Back up</button>
             <span id="bak-status" class="status"></span>
           </div>

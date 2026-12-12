@@ -19,6 +19,7 @@ static int16_t delay_line[DW_DELAY_MAX] PLAT_POOL;
 static float render_buf[APP_BLOCK], render_right[APP_BLOCK];
 static int no_rom;                       /* no ROM to play: one loading (ui/romload.c) */
 static volatile int32_t midi_program = -1;   /* a program change from MIDI in, for the main loop */
+static volatile int32_t midi_bank = -1;      /* and a bank select (CC 0) */
 static uint32_t beam_t0;                 /* the power-on beam's start (plat_ms) */
 static uint32_t splash_until;            /* the boot screen stays up until then (plat_ms); 0 once it is gone */
 static int beam_on;
@@ -29,9 +30,9 @@ typedef char beam_fits_the_panel[(BEAM_NB == NB && BEAM_NKEYS == NKEYS) ? 1 : -1
 #define FULL_SCALE 8388607.0f            /* the render's 24 bits */
 
 /* ------------------------------------------------------------------ the player's ROMs --- */
-/* the ROM loader's 148 KiB at the data area's start, below the store's objects (APP_STORE_MAP, from 0xD4000) */
+/* the ROM loader's 148 KiB at the data area's start, below the store's objects (APP_STORE_MAP, from 0xBC000) */
 #define RL_BASE 0x97000u
-typedef char rl_fits_the_data_area[(RL_BASE >= PLAT_DATA_LO && RL_BASE + RL_SIZE <= 0xD4000u) ? 1 : -1];
+typedef char rl_fits_the_data_area[(RL_BASE >= PLAT_DATA_LO && RL_BASE + RL_SIZE <= 0xBC000u) ? 1 : -1];
 static const uint8_t *rom_fl_read(uint32_t off) { return plat_data(RL_BASE + off); }
 static int rom_fl_erase(uint32_t off) { return plat_data_erase(RL_BASE + off); }
 static int rom_fl_write(uint32_t off, const void *src, uint32_t n) { return plat_data_write(RL_BASE + off, src, n); }
@@ -55,11 +56,15 @@ static const dw_rom_t *find_rom(void)
 }
 
 /* ------------------------------------------------------------------ store --- */
-static int store_load(int obj, void *dst, uint32_t max) { return plat_store_load(OBJ_BANK_A0 + (uint32_t)obj, dst, max); }
-static int store_save(int obj, const void *src, uint32_t len)
+/* the instrument's objects (STORE_*) as the platform's (OBJ_*): A, B and the settings first, C .. H after BLE's */
+static uint32_t store_obj(int obj)
 {
-    return plat_store_save(OBJ_BANK_A0 + (uint32_t)obj, src, len);
+    return obj < STORE_BANK_C0 ? OBJ_BANK_A0 + (uint32_t)obj : OBJ_BANK_C0 + (uint32_t)(obj - STORE_BANK_C0);
 }
+typedef char store_objs_match[(STORE_SETTINGS == OBJ_SETTINGS && OBJ_BANK_C0 + (NSTORE - STORE_BANK_C0) == OBJ_NOBJ)
+                              ? 1 : -1];
+static int store_load(int obj, void *dst, uint32_t max) { return plat_store_load(store_obj(obj), dst, max); }
+static int store_save(int obj, const void *src, uint32_t len) { return plat_store_save(store_obj(obj), src, len); }
 static const dw_store_t STORE = {store_load, store_save};
 
 /* ------------------------------------------------------------------ audio --- */
@@ -79,6 +84,8 @@ static void midi_in(void)                /* audio interrupt */
             continue;
         if ((st & 0xF0) == 0xC0)
             midi_program = d1;
+        else if ((st & 0xF0) == 0xB0 && d1 == 0)   /* bank select: for the program change after */
+            midi_bank = d2;
         else
             dw_app_midi_audio(&dw, st, d1, d2);   /* notes through the arpeggiator when it is on */
     }
@@ -224,8 +231,9 @@ static void tell_computer(void)
             break;
         if (m[0] == 0xF0)
             plat_sysex_send(m, (uint32_t)r);
-        else
-            plat_midi_send(0x0Cu | (uint32_t)m[0] << 8 | (uint32_t)m[1] << 16, TO_USB);
+        else                                 /* a bank select or a program change: CIN = its status's top nibble */
+            plat_midi_send((uint32_t)m[0] >> 4 | (uint32_t)m[0] << 8 | (uint32_t)m[1] << 16
+                               | (r > 2 ? (uint32_t)m[2] << 24 : 0u), TO_USB);
     }
 }
 
@@ -257,6 +265,11 @@ static void input(void)
     for (k = 0; k < NE; k++)
         if ((e = plat_enc((int)k)) != 0)
             dw_app_enc(&dw, (int)k, e);
+    if (midi_bank >= 0) {                    /* before the program change it came with */
+        int32_t b = midi_bank;
+        midi_bank = -1;
+        dw_app_midi(&dw, (uint8_t)(0xB0 | (dw.set.midi_ch ? dw.set.midi_ch - 1 : 0)), 0, (uint8_t)b);
+    }
     if (midi_program >= 0) {                 /* (its channel checked in the render) */
         int32_t p = midi_program;
         midi_program = -1;
