@@ -20,6 +20,12 @@
 #define DELAY_MAX_MS 512.0f            /* service manual: delay 4..512 ms */
 #define DL_SCALE 16384.0f              /* the delay line in int16: +-2 full scale */
 #define SMOOTH 0.04f                   /* the CV hold capacitors: ~0.5 ms at 50 kHz */
+/* MODEL: a voice taken while it still sounds (its envelope restarts from 0 at the next tick) or shed: for the next
+ * 16 ms (two ticks) its level falls over ~3 ms, so the old note fades instead of being cut (a click: the half
+ * millisecond above); it still rises at the usual speed, the new note's attack kept */
+#define FADE_SMOOTH 0.007f
+#define FADE_SAMPLES 800
+#define FADE_FROM 0.001f
 
 static const uint16_t TABLE_OFFSET[8] = {0, 2048, 4096, 5120, 6144, 6656, 7168, 7680};
 static const uint8_t TABLE_SHIFT[8] = {21, 21, 22, 22, 23, 23, 23, 23};   /* 32 - log2(table size) */
@@ -140,6 +146,8 @@ static void voice_start(dw_synth_t *s, dw_voice_t *v, int note, int velocity)
     const uint8_t *p = s->prog.p;
     int idx = vel_index(velocity), fs = p[P_F_VEL];
     voice_pitch_start(s, v, note);
+    if (v->amp > FADE_FROM)
+        v->fade = FADE_SAMPLES;
     v->gate = 1;
     v->vel_index = (uint8_t)idx;
     v->age = ++s->age;
@@ -297,6 +305,7 @@ void dw_synth_shed(dw_synth_t *s)
         dw_eg_init(&old->vcf_eg);
         dw_eg_init(&old->vca_eg);
         old->amp_target = 0.0f;
+        old->fade = FADE_SAMPLES;
     }
 }
 
@@ -590,7 +599,12 @@ static float synth_sample(dw_synth_t *s)
         }
         u = DRIVE * (u + gn * noise);
         v->g += (v->g_target - v->g) * SMOOTH;
-        v->amp += (v->amp_target - v->amp) * SMOOTH;
+        if (v->fade) {
+            v->fade--;
+            v->amp += (v->amp_target - v->amp) * (v->amp_target < v->amp ? FADE_SMOOTH : SMOOTH);
+        } else {
+            v->amp += (v->amp_target - v->amp) * SMOOTH;
+        }
         y = dw_vcf_step(&v->vcf, u, v->g, v->k);
         mix += y * v->amp;
     }

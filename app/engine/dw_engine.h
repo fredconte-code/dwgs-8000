@@ -130,6 +130,7 @@ typedef struct {
     uint16_t autobend;         /* $3AD5 + 2 voice: counts down to 0; the offset is this >> 5 */
     dw_vcf_t vcf;
     float g, g_target, k, amp, amp_target;
+    uint16_t fade;             /* samples left of the slower VCA smoothing: taken or shed while it still sounded */
     uint8_t vcf_out, vca_out;  /* the last EG output bytes (screen) */
 } dw_voice_t;
 

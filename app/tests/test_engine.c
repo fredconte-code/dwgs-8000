@@ -183,6 +183,47 @@ static void test_synth_pitch_and_level(void)
     CHECK(dw_synth_voices_on(&synth) == 0, "released voice idle after 4 s: %d on", dw_synth_voices_on(&synth));
 }
 
+/* a voice taken while its release still sounds (the sequencer's notes on a long release), or shed when the render
+ * runs late: its level goes down over milliseconds, not in the half millisecond of the CV smoothing (a click) */
+static void test_no_click_on_steal(void)
+{
+    static float buf[13230];
+    float one, before, worst = 0.0f, amp[882];
+    dw_program_t p;
+    int i;
+    dw_synth_init(&synth, &rom, delay_line);
+    dw_program_init(&p);
+    p.p[P_ASSIGN] = ASSIGN_POLY2;                  /* the lowest free voice: the same one again */
+    p.p[P_A_RELEASE] = 28;
+    p.p[P_A_ATTACK] = 16;                         /* a pad: the restarted attack starts from 0 */
+    dw_synth_program(&synth, &p);
+    dw_synth_note_on(&synth, 48, 100);
+    render(buf, 13230);
+    dw_synth_note_off(&synth, 48);
+    render(buf, 2205);
+    render(buf, 2205);
+    before = synth.v[0].amp;
+    CHECK(before > 0.1f, "the release still loud after 50 ms (%g)", before);
+    dw_synth_note_on(&synth, 55, 100);
+    CHECK(synth.v[0].note == 55, "the sounding voice taken again");
+    for (i = 0; i < 882; i++) {                    /* 20 ms, a sample at a time */
+        render(&one, 1);
+        amp[i] = synth.v[0].amp;
+    }
+    for (i = 22; i < 882; i++)                     /* the steepest fall over any 0.5 ms */
+        if (amp[i - 22] - amp[i] > worst)
+            worst = amp[i - 22] - amp[i];
+    CHECK(worst < 0.25f * before, "taken: at most 25%% down in 0.5 ms (%.0f%%)", 100.0f * worst / before);
+    dw_synth_note_on(&synth, 60, 100);
+    render(buf, 4410);
+    before = synth.v[1].amp;
+    dw_synth_shed(&synth);
+    dw_synth_shed(&synth);
+    for (i = 0; i < 44; i++)
+        render(&one, 1);
+    CHECK(synth.v[1].amp > 0.6f * before, "shed: still %.0f%% after 1 ms", 100.0f * synth.v[1].amp / before);
+}
+
 static void test_voice_assign(void)
 {
     static float buf[4410];
@@ -449,6 +490,7 @@ int main(void)
     test_vcf();
     test_synth_pitch_and_level();
     test_voice_assign();
+    test_no_click_on_steal();
     test_glide_autobend_unison();
     test_hold();
     test_midi_map();
