@@ -92,3 +92,17 @@ expect program 16
 turn K1 1
 turn K1 -1
 expect value 40
+# a power cycle comes back where the settings were last saved (H16, by the write above); a new firmware starts on A11,
+# and the power cycles after it too
+reboot
+wait 100
+expect bank 7
+expect program 16
+install
+wait 100
+expect bank 0
+expect program 11
+reboot
+wait 100
+expect bank 0
+expect program 11

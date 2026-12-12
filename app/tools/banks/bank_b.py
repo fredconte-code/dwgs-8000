@@ -1,0 +1,210 @@
+# Copyright (c) 2026 Conte Audio Lab
+"""Bank B: RAIN CITY. The other side of the 1980s' electronic music: the big polysynth brass and rain-soaked pads of
+science-fiction scores, the Berlin school's sequences, French space-age melodies, Italo and synthwave basses."""
+from __future__ import annotations
+
+from preset_kit import (
+    BASS,
+    BELL,
+    BRASS,
+    CHOIR,
+    CHORUS,
+    EPIANO,
+    NARROW,
+    ORGAN,
+    ORGAN_EG,
+    OSC2_OFF,
+    PIANO,
+    PULSE,
+    REED,
+    SAW,
+    SINE,
+    SQUARE,
+    STRINGS,
+    SYNC,
+    P,
+)
+
+TITLE = "RAIN CITY"
+
+BANK = [
+
+    # 11..18: the rain city, the big polysynth of science-fiction scores
+    # 11 the opener: two saws in a slow brass swell, vibrato and brightness from the keys' pressure, a wide echo
+    P("NEON RAIN BRASS", o1=(1, SAW, 31), o2=(1, SAW, 29, 0, 4), vcf=(24, 5, 2, 0, 24),
+      fe=(12, 22, 20, 24, 16, 20, 4), ae=(6, 31, 31, 31, 31, 22, 3), mg=(0, 20, 24, 2, 0),
+      dl=(7, 8, 9, 4, 10, 10), at=(2, 3, 0)),
+    # the wet city at night: strings and a saw, very slow, in a long dark echo
+    P("RAIN CITY PAD", o1=(1, STRINGS, 31), o2=(1, SAW, 24, 0, 5), vcf=(30, 3, 2, 0, 10),
+      fe=(22, 26, 24, 28, 20, 24, 0), ae=(20, 31, 31, 31, 31, 26, 0), mg=(0, 4, 0, 0, 4),
+      dl=(7, 12, 10, 3, 8, 9)),
+    # a soft tine piano remembered through an echo
+    P("BLUE MEMORY", o1=(1, EPIANO, 31), o2=(2, SINE, 10, 0, 2), vcf=(46, 0, 2, 0, 6),
+      fe=(0, 22, 12, 24, 2, 20, 3), ae=(0, 25, 16, 27, 0, 22, 5), dl=(7, 9, 9, 3, 6, 9)),
+    # the expressive lead: gliding, the keys' pressure bringing vibrato and brightness
+    P("SPINNER LEAD", o1=(1, SAW, 15), o2=(1, PULSE, 13, 0, 3), assign=2, porta=5, vcf=(36, 8, 2, 0, 14),
+      fe=(4, 20, 20, 22, 16, 16, 2), ae=(2, 31, 31, 31, 31, 18, 1), mg=(0, 20, 22, 2, 0),
+      dl=(7, 10, 8, 3, 6, 8), at=(3, 2, 0)),
+    # bells a fifth apart, far off-world
+    P("OFFWORLD BELLS", o1=(1, BELL, 31), o2=(1, BELL, 18, 4, 3), vcf=(48, 0, 2, 0, 4),
+      fe=(0, 24, 10, 26, 4, 24, 2), ae=(0, 27, 16, 28, 0, 26, 3), dl=(7, 12, 11, 3, 8, 10)),
+    # the late-night saxophone of the love theme: a reed breathing, vibrato from the pressure
+    P("MIDNIGHT SAX", o1=(1, REED, 31), o2=(1, SAW, 10, 0, 2), vcf=(34, 4, 2, 0, 16),
+      fe=(6, 20, 20, 22, 18, 12, 3), ae=(6, 31, 31, 31, 31, 12, 2), mg=(0, 20, 20, 2, 0),
+      dl=(6, 10, 5, 0, 0, 6), at=(2, 2, 0)),
+    # little high chimes, folded paper in the wind
+    P("ORIGAMI CHIMES", o1=(2, BELL, 31), o2=(2, SINE, 16, 4, 1), vcf=(54, 0, 2, 0, 0),
+      fe=(0, 31, 31, 31, 31, 18, 0), ae=(0, 22, 10, 24, 0, 24, 4), dl=(7, 14, 12, 0, 0, 11)),
+    # the corporation's tower: a low saw and a choir a fifth up, breathing for minutes
+    P("PYRAMID DRONE", o1=(0, SAW, 31), o2=(0, CHOIR, 28, 4, 4), vcf=(22, 10, 1, 0, 12),
+      fe=(24, 28, 26, 30, 22, 28, 0), ae=(22, 31, 31, 31, 31, 28, 0), mg=(0, 3, 0, 0, 10),
+      dl=(7, 14, 11, 2, 10, 9)),
+
+    # 21..28: the Berlin school, for the sequencer and the arpeggiator
+    P("BERLIN SEQ", o1=(1, SAW, 31), o2=(1, SQUARE, 20, 0, 2), vcf=(26, 13, 2, 0, 22),
+      fe=(0, 11, 4, 13, 0, 9, 3), ae=(0, 14, 10, 16, 0, 9, 2), dl=(7, 1, 8, 0, 0, 8)),
+    P("CRYSTAL SEQ", o1=(1, PULSE, 31), o2=(2, SAW, 14, 0, 2), vcf=(32, 12, 2, 0, 20),
+      fe=(0, 10, 4, 12, 0, 8, 3), ae=(0, 14, 8, 16, 0, 8, 2), mg=(0, 2, 0, 0, 6), dl=(7, 3, 9, 2, 4, 8)),
+    P("DEEP SEQ BASS", o1=(0, SAW, 31), o2=(0, SAW, 24, 0, 2), vcf=(18, 14, 1, 0, 24),
+      fe=(0, 11, 4, 13, 0, 8, 3), ae=(0, 14, 12, 16, 0, 8, 2), mg=(0, 3, 0, 0, 5)),
+    # the space-age arpeggio: a square and a saw a fifth up, swirling in the echo
+    P("OXYGEN ARP", o1=(1, SQUARE, 31), o2=(1, SAW, 18, 4, 2), vcf=(34, 10, 2, 0, 18),
+      fe=(0, 12, 6, 14, 0, 10, 2), ae=(0, 16, 10, 18, 0, 10, 2), dl=(7, 5, 9, 3, 8, 9)),
+    P("ANALOG RAIN", o1=(1, SAW, 31), o2=(2, PULSE, 14, 0, 3), noise=4, vcf=(30, 10, 2, 0, 22),
+      fe=(0, 12, 4, 14, 0, 12, 3), ae=(0, 16, 8, 18, 0, 14, 3), dl=(7, 10, 11, 2, 6, 10)),
+    P("STEPPING STONE", o1=(1, NARROW, 31), o2=(1, SQUARE, 22, 3, 1), vcf=(28, 14, 2, 0, 20),
+      fe=(0, 10, 2, 12, 0, 8, 3), ae=(0, 13, 8, 15, 0, 8, 2), dl=(7, 1, 6, 0, 0, 6)),
+    P("COSMIC RIPPLE", o1=(1, SYNC, 31), o2=(1, SINE, 16, 4, 2), vcf=(36, 12, 2, 0, 18),
+      fe=(0, 14, 6, 16, 0, 12, 2), ae=(0, 18, 10, 20, 0, 14, 3), mg=(0, 5, 0, 0, 6), dl=(7, 7, 12, 3, 10, 10)),
+    P("MACHINE PULSE", o1=(0, PULSE, 16), o2=(0, SAW, 14, 0, 3), assign=2, vcf=(22, 12, 1, 0, 22),
+      fe=(0, 10, 4, 12, 0, 8, 3), ae=(0, 13, 10, 15, 0, 8, 2)),
+
+    # 31..38: basses, Italo and synthwave
+    P("ITALO BASS", o1=(0, SAW, 31), o2=(1, SAW, 20, 0, 2), vcf=(24, 9, 2, 0, 20),
+      fe=(0, 11, 4, 13, 2, 6, 3), ae=(0, 15, 12, 17, 4, 5, 2)),
+    P("SYNTHWAVE BASS", o1=(0, SAW, 16), o2=(0, SQUARE, 14, 0, 4), assign=2, porta=2, vcf=(20, 8, 1, 0, 22),
+      fe=(0, 15, 8, 18, 6, 8, 3), ae=(0, 20, 24, 22, 20, 7, 2)),
+    P("ACID LINE", o1=(0, SAW, 31), o2=OSC2_OFF, porta=3, vcf=(16, 20, 2, 0, 26),
+      fe=(0, 12, 6, 14, 2, 6, 4), ae=(0, 18, 24, 20, 20, 4, 2)),
+    P("DEEP SUB", o1=(0, SINE, 31), o2=(0, SAW, 10, 0, 1), vcf=(28, 2, 1, 0, 8),
+      fe=(0, 16, 10, 18, 6, 8, 1), ae=(0, 20, 26, 22, 24, 6, 2)),
+    P("FRETLESS", o1=(1, BASS, 31), o2=(0, SINE, 18, 0, 0), porta=4, vcf=(30, 4, 2, 0, 10),
+      fe=(4, 18, 16, 20, 12, 10, 2), ae=(2, 22, 24, 24, 20, 10, 3), mg=(0, 19, 20, 2, 0), at=(1, 0, 0)),
+    P("WOODY BASS", o1=(1, BASS, 31), o2=(0, SQUARE, 16, 0, 1), vcf=(28, 2, 2, 0, 14),
+      fe=(0, 12, 6, 15, 2, 8, 3), ae=(0, 18, 18, 20, 10, 7, 3)),
+    P("GROWL BASS", o1=(0, SYNC, 31), o2=(0, SAW, 24, 0, 5), vcf=(22, 10, 1, 0, 20),
+      fe=(0, 16, 10, 18, 8, 8, 3), ae=(0, 20, 26, 22, 22, 7, 2), mg=(0, 18, 0, 0, 6)),
+    P("BELL BASS", o1=(0, SINE, 31), o2=(1, BELL, 14, 0, 1), vcf=(36, 0, 2, 0, 8),
+      fe=(0, 16, 8, 18, 2, 10, 2), ae=(0, 20, 12, 22, 0, 12, 3)),
+
+    # 41..48: pads
+    P("AURORA PAD", o1=(1, SAW, 31), o2=(2, STRINGS, 20, 0, 4), vcf=(30, 4, 2, 0, 12),
+      fe=(22, 26, 24, 28, 20, 24, 0), ae=(20, 31, 31, 31, 31, 26, 0), mg=(0, 3, 0, 0, 4),
+      dl=(7, 12, 10, 3, 10, 9)),
+    P("FROZEN CHOIR", o1=(1, CHOIR, 31), o2=(2, CHOIR, 16, 0, 4), vcf=(38, 0, 2, 0, 4),
+      fe=(0, 31, 31, 31, 31, 22, 0), ae=(20, 31, 31, 31, 31, 26, 0), mg=(0, 18, 20, 2, 0),
+      dl=(7, 12, 10, 3, 8, 9)),
+    # surf under a sweep: a pulse and a saw with noise, the filter rising and falling like waves
+    P("OCEAN PAD", o1=(1, PULSE, 31), o2=(1, SAW, 26, 0, 4), noise=8, vcf=(20, 12, 2, 0, 22),
+      fe=(26, 28, 26, 30, 20, 28, 0), ae=(22, 31, 31, 31, 31, 28, 0), mg=(0, 2, 0, 0, 10),
+      dl=(7, 14, 10, 2, 8, 8)),
+    P("SILK STRINGS", o1=(1, STRINGS, 31), o2=(1, STRINGS, 26, 0, 5), vcf=(42, 0, 2, 0, 4),
+      fe=(0, 31, 31, 31, 31, 20, 0), ae=(16, 31, 31, 31, 31, 22, 1), dl=CHORUS),
+    P("SUNRISE SWELL", o1=(1, SAW, 31), o2=(1, SAW, 28, 4, 3), vcf=(18, 10, 2, 0, 26),
+      fe=(28, 28, 28, 30, 24, 26, 0), ae=(24, 31, 31, 31, 31, 26, 0), dl=(7, 10, 9, 3, 8, 9)),
+    P("HALO PAD", o1=(1, SINE, 31), o2=(2, BELL, 12, 0, 3), vcf=(44, 0, 2, 0, 4),
+      fe=(16, 24, 22, 26, 20, 24, 0), ae=(18, 31, 31, 31, 31, 26, 0), mg=(0, 4, 0, 0, 2),
+      dl=(7, 14, 11, 3, 8, 10)),
+    P("VELVET POLY", o1=(1, PULSE, 31), o2=(1, SAW, 26, 0, 3), vcf=(28, 4, 2, 0, 14),
+      fe=(10, 22, 20, 24, 16, 18, 2), ae=(8, 31, 31, 31, 31, 18, 2), dl=CHORUS, at=(0, 2, 0)),
+    P("DREAM WASH", o1=(1, STRINGS, 31), o2=(1, CHOIR, 24, 3, 4), vcf=(34, 2, 2, 0, 8),
+      fe=(24, 28, 26, 30, 22, 28, 0), ae=(24, 31, 31, 31, 31, 28, 0), mg=(0, 3, 0, 0, 4),
+      dl=(7, 15, 12, 2, 10, 10)),
+
+    # 51..58: brass
+    P("VICTORY BRASS", o1=(1, SAW, 31), o2=(1, BRASS, 28, 0, 4), vcf=(24, 6, 2, 0, 26),
+      fe=(10, 20, 22, 22, 18, 18, 4), ae=(4, 31, 31, 31, 31, 20, 3), mg=(0, 20, 22, 2, 0),
+      dl=(7, 8, 8, 3, 6, 8), at=(2, 3, 0)),
+    P("POP STAB", o1=(1, SAW, 31), o2=(1, SQUARE, 24, 0, 3), vcf=(30, 6, 2, 0, 24),
+      fe=(0, 14, 10, 16, 4, 12, 4), ae=(0, 18, 18, 20, 0, 12, 3), dl=(6, 12, 5, 0, 0, 6)),
+    P("OCTAVE BRASS", o1=(0, BRASS, 31), o2=(1, SAW, 26, 0, 3), vcf=(26, 4, 2, 0, 22),
+      fe=(8, 20, 20, 22, 18, 14, 3), ae=(4, 31, 31, 31, 31, 14, 2), at=(0, 2, 0)),
+    P("SWELL HORNS", o1=(1, BRASS, 31), o2=(1, BRASS, 24, 0, 4), vcf=(22, 4, 2, 0, 22),
+      fe=(18, 24, 22, 26, 20, 20, 2), ae=(14, 31, 31, 31, 31, 20, 1), mg=(0, 19, 24, 2, 0),
+      dl=(7, 10, 8, 3, 6, 8), at=(1, 3, 0)),
+    P("FIFTH BRASS", o1=(1, SAW, 31), o2=(1, SAW, 26, 4, 3), vcf=(26, 6, 2, 0, 24),
+      fe=(8, 18, 20, 20, 16, 14, 3), ae=(4, 31, 31, 31, 31, 14, 2), at=(0, 2, 0)),
+    P("PURPLE BRASS", o1=(1, PULSE, 31), o2=(1, SAW, 28, 0, 4), vcf=(28, 4, 2, 0, 22),
+      fe=(6, 18, 18, 20, 14, 14, 3), ae=(2, 31, 31, 31, 31, 14, 2), dl=CHORUS, at=(0, 2, 0)),
+    P("BRIGHT TRUMPET", o1=(1, BRASS, 31), o2=(2, SAW, 12, 0, 2), vcf=(32, 2, 2, 0, 18),
+      fe=(6, 16, 18, 18, 16, 10, 3), ae=(4, 31, 31, 31, 31, 10, 3), mg=(0, 21, 22, 2, 0), at=(2, 2, 0)),
+    # eight voices of low brass in unison, for one huge line
+    P("TITAN BRASS", o1=(0, SAW, 15), o2=(1, BRASS, 14, 0, 5), assign=2, vcf=(22, 6, 2, 0, 24),
+      fe=(12, 22, 22, 24, 18, 20, 3), ae=(6, 31, 31, 31, 31, 20, 2), dl=(7, 12, 8, 3, 6, 8), at=(0, 3, 0)),
+
+    # 61..68: leads
+    P("LASER LEAD", o1=(1, SQUARE, 14), o2=(2, SINE, 10, 0, 2), assign=2, porta=6, vcf=(40, 8, 2, 0, 12),
+      fe=(0, 18, 18, 20, 14, 12, 2), ae=(0, 31, 31, 31, 31, 14, 1), mg=(0, 21, 18, 2, 0),
+      dl=(7, 6, 9, 3, 6, 9), at=(2, 1, 0)),
+    # a sync lead that falls into each note
+    P("ROCKET LEAD", o1=(1, SYNC, 14), o2=(1, SAW, 12, 0, 3), assign=2, porta=2, ab=(1, 1, 10, 18),
+      vcf=(42, 8, 2, 0, 12), fe=(0, 20, 20, 22, 16, 12, 2), ae=(0, 31, 31, 31, 31, 12, 1),
+      mg=(0, 21, 16, 2, 0), at=(2, 1, 0)),
+    P("OBOE", o1=(1, REED, 31), o2=(1, NARROW, 10, 0, 1), vcf=(38, 4, 3, 0, 10),
+      fe=(4, 16, 18, 18, 16, 10, 2), ae=(4, 31, 31, 31, 31, 10, 2), mg=(0, 20, 20, 2, 0), at=(2, 1, 0)),
+    P("PAN PIPE", o1=(1, SINE, 31), o2=(2, SINE, 8, 4, 0), noise=10, vcf=(42, 2, 3, 0, 8),
+      fe=(4, 16, 18, 18, 16, 10, 2), ae=(6, 31, 31, 31, 31, 12, 2), mg=(0, 20, 22, 2, 0),
+      dl=(7, 8, 7, 0, 0, 7), at=(2, 0, 0)),
+    P("SINE SOLO", o1=(1, SINE, 15), o2=(2, SINE, 10, 0, 1), assign=2, porta=8, vcf=(50, 0, 2, 0, 0),
+      fe=(0, 31, 31, 31, 31, 10, 0), ae=(2, 31, 31, 31, 31, 12, 1), mg=(0, 21, 14, 3, 0),
+      dl=(7, 8, 8, 0, 0, 8), at=(3, 0, 0)),
+    P("CHROME LEAD", o1=(1, SAW, 14), o2=(1, SYNC, 12, 4, 3), assign=2, porta=3, vcf=(38, 12, 2, 0, 16),
+      fe=(0, 18, 16, 20, 12, 12, 2), ae=(0, 31, 31, 31, 31, 12, 1), mg=(0, 21, 16, 2, 0),
+      dl=(6, 10, 6, 0, 0, 6), at=(2, 2, 0)),
+    P("SOFT SQUARE", o1=(1, SQUARE, 31), o2=(1, SQUARE, 24, 0, 3), vcf=(30, 2, 2, 0, 12),
+      fe=(2, 18, 18, 20, 14, 12, 2), ae=(2, 31, 31, 31, 31, 12, 2), mg=(0, 20, 22, 2, 0), at=(2, 1, 0)),
+    P("HOWL LEAD", o1=(1, SAW, 14), o2=(2, SAW, 12, 0, 5), assign=3, porta=10, vcf=(34, 16, 2, 0, 20),
+      fe=(4, 22, 18, 24, 14, 16, 3), ae=(0, 31, 31, 31, 31, 16, 1), mg=(0, 22, 10, 3, 4),
+      dl=(7, 8, 9, 3, 8, 9), at=(2, 2, 0)),
+
+    # 71..78: keys, bells and plucks
+    P("GLASS EPIANO", o1=(1, EPIANO, 31), o2=(2, BELL, 10, 0, 2), vcf=(48, 0, 2, 0, 6),
+      fe=(0, 20, 10, 22, 4, 16, 3), ae=(0, 24, 16, 26, 0, 18, 5), dl=CHORUS),
+    P("BRIGHT PIANO", o1=(1, PIANO, 31), o2=(1, PIANO, 16, 0, 1), vcf=(44, 0, 3, 0, 12),
+      fe=(0, 22, 10, 24, 0, 16, 4), ae=(0, 25, 18, 27, 0, 16, 5), dl=(6, 4, 4, 0, 0, 4)),
+    P("POP ORGAN", o1=(1, ORGAN, 31), o2=(1, SQUARE, 14, 4, 1), vcf=(48, 0, 3, 0, 4),
+      fe=(0, 6, 20, 10, 16, 6, 0), ae=ORGAN_EG, mg=(0, 22, 0, 0, 0), dl=CHORUS),
+    P("CHURCH ORGAN", o1=(0, ORGAN, 31), o2=(2, ORGAN, 20, 0, 0), vcf=(50, 0, 3, 0, 0),
+      fe=(0, 31, 31, 31, 31, 10, 0), ae=(2, 31, 31, 31, 31, 12, 0), dl=(7, 12, 8, 0, 0, 8)),
+    P("MARIMBA", o1=(1, SINE, 31), o2=(2, PULSE, 6, 0, 0), vcf=(42, 0, 2, 0, 10),
+      fe=(0, 12, 4, 14, 0, 10, 3), ae=(0, 16, 6, 18, 0, 12, 4)),
+    P("MUSIC BOX", o1=(2, BELL, 31), o2=(2, SINE, 20, 0, 1), vcf=(56, 0, 2, 0, 0),
+      fe=(0, 31, 31, 31, 31, 18, 0), ae=(0, 20, 10, 22, 0, 22, 3), dl=(7, 10, 8, 0, 0, 8)),
+    P("HARP", o1=(1, PULSE, 31), o2=(2, SINE, 14, 0, 1), vcf=(40, 2, 3, 0, 14),
+      fe=(0, 16, 6, 18, 0, 16, 3), ae=(0, 20, 8, 22, 0, 20, 4), dl=(7, 8, 6, 0, 0, 6)),
+    P("STEEL DRUM", o1=(1, BELL, 31), o2=(1, SQUARE, 12, 0, 0), vcf=(42, 4, 2, 0, 10),
+      fe=(0, 12, 4, 14, 0, 10, 3), ae=(0, 16, 8, 18, 0, 14, 4), dl=(6, 8, 5, 0, 0, 6)),
+
+    # 81..88: textures and effects
+    P("RAINFALL", o1=(2, SINE, 10), o2=OSC2_OFF, noise=31, vcf=(44, 14, 2, 0, 10),
+      fe=(0, 10, 2, 12, 0, 10, 2), ae=(0, 12, 4, 14, 0, 12, 2), dl=(7, 10, 11, 2, 8, 10)),
+    P("STARFIELD", o1=(2, BELL, 31), o2=(2, SYNC, 12, 4, 6), vcf=(50, 8, 2, 0, 6),
+      fe=(0, 18, 8, 20, 0, 18, 2), ae=(0, 20, 10, 22, 0, 22, 3), mg=(0, 24, 0, 6, 0), dl=(7, 14, 13, 2, 10, 11)),
+    P("SONAR", o1=(1, SINE, 31), o2=OSC2_OFF, ab=(1, 1, 6, 10), vcf=(50, 0, 2, 0, 0),
+      fe=(0, 31, 31, 31, 31, 10, 0), ae=(0, 24, 12, 26, 0, 24, 3), dl=(7, 15, 13, 0, 0, 12)),
+    P("DEEP SPACE", o1=(0, SAW, 31), o2=(0, SAW, 31, 0, 6), noise=4, vcf=(16, 16, 1, 0, 16),
+      fe=(26, 28, 26, 30, 24, 28, 0), ae=(24, 31, 31, 31, 31, 28, 0), mg=(0, 2, 0, 0, 12),
+      dl=(7, 15, 12, 2, 10, 9)),
+    P("ROBOT VOICE", o1=(1, CHOIR, 31), o2=(1, SQUARE, 20, 0, 0), vcf=(32, 16, 2, 0, 16),
+      fe=(0, 10, 6, 12, 4, 8, 2), ae=(0, 31, 31, 31, 31, 8, 1), mg=(3, 18, 0, 0, 8)),
+    P("TIME WARP", o1=(1, SAW, 31), o2=(1, SAW, 24, 4, 6), ab=(3, 0, 20, 20), vcf=(34, 12, 2, 0, 14),
+      fe=(0, 31, 31, 31, 31, 14, 0), ae=(4, 31, 31, 31, 31, 16, 0), mg=(1, 6, 0, 10, 6),
+      dl=(7, 12, 12, 3, 12, 10)),
+    P("STORM SURGE", o1=(0, SINE, 0), o2=OSC2_OFF, noise=31, vcf=(14, 18, 0, 0, 30),
+      fe=(24, 26, 20, 28, 10, 26, 0), ae=(18, 31, 31, 31, 31, 26, 0), mg=(0, 2, 0, 0, 8),
+      dl=(7, 14, 10, 2, 8, 8)),
+    # the closer: brass and strings a fifth apart rising into a long echo
+    P("FINAL SUNRISE", o1=(1, BRASS, 31), o2=(2, STRINGS, 22, 4, 4), vcf=(26, 4, 2, 0, 22),
+      fe=(20, 26, 24, 28, 22, 26, 2), ae=(18, 31, 31, 31, 31, 28, 1), mg=(0, 20, 26, 2, 0),
+      dl=(7, 12, 10, 3, 8, 10), at=(1, 3, 0)),
+]

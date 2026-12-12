@@ -1,0 +1,58 @@
+[
+ {
+  "letter": "A",
+  "title": "CARPENTER",
+  "theme": "John Carpenter's scores and the synthesizer records of the 1980s: pulsing bass ostinatos, detuned brass, string machines, bells in long echoes, sync leads.",
+  "built_in": true,
+  "file": "bank-a.json"
+ },
+ {
+  "letter": "B",
+  "title": "RAIN CITY",
+  "theme": "The other side of the 1980s' electronic music: the big polysynth brass and rain-soaked pads of science-fiction scores, the Berlin school's sequences, French space-age melodies, Italo and synthwave basses.",
+  "built_in": true,
+  "file": "bank-b.json"
+ },
+ {
+  "letter": "C",
+  "title": "SYNTH POP",
+  "theme": "The synth-pop and new wave of the 1980s: bright polysynth chords and stabs, sequenced and octave basses, thin and fat leads, string machines, bell and marimba plucks, choirs and electronic drums.",
+  "built_in": false,
+  "file": "bank-c.json"
+ },
+ {
+  "letter": "D",
+  "title": "AMBIENT",
+  "theme": "Ambient and new age music: slowly evolving pads and long drones, glassy bells in long echoes, breathy choirs, soft keys and gentle arpeggios, wind, water and space.",
+  "built_in": false,
+  "file": "bank-d.json"
+ },
+ {
+  "letter": "E",
+  "title": "FUNK",
+  "theme": "The 1980s' funk, boogie and R&B: rubbery mono basses, squelching envelope filters, clav, tines and organ, punchy horn stabs, talking and whistling leads, and plucks for the rhythm guitar's part.",
+  "built_in": false,
+  "file": "bank-e.json"
+ },
+ {
+  "letter": "F",
+  "title": "DARKWAVE",
+  "theme": "Darkwave, EBM, cold wave and industrial: hard sequenced basses, cold detuned pads, gothic choirs and organs, harsh resonant leads, clangorous metal and the noise of machines.",
+  "built_in": false,
+  "file": "bank-f.json"
+ },
+ {
+  "letter": "G",
+  "title": "CHIPTUNE",
+  "theme": "The sound chips of the early video games: square and pulse leads with a late vibrato, triangle-like basses, fast plucks for arpeggios, noise drums and the effects of jumps, coins, lasers and power-ups.",
+  "built_in": false,
+  "file": "bank-g.json"
+ },
+ {
+  "letter": "H",
+  "title": "STUDIO",
+  "theme": "The everyday studio bank, general purpose and clean: pianos, organs, strings, brass and winds, basses, the classic synth leads and pads, and a row of plain starting points for programming your own.",
+  "built_in": false,
+  "file": "bank-h.json"
+ }
+]

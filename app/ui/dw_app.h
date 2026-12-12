@@ -50,6 +50,7 @@ typedef struct {
     chord_cfg_t chord;         /* chord mode's key, scale, chord and voicing (it starts off); in what was padding,
                                 * zero (C major triads) in settings saved before it */
     uint8_t rsv[1];
+    uint32_t build;            /* the firmware build that saved them: a new one (an install) starts on A11 */
 } dw_settings_t;
 
 enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
@@ -100,7 +101,8 @@ typedef struct {
     volatile uint32_t q_head, q_tail;
 } dw_app_t;
 
-void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store);
+/* build: the firmware's build (fm1-base's FM1B_BUILD): the first start of a new one, after an install, plays A11 */
+void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store, uint32_t build);
 void dw_app_time(dw_app_t *a, uint32_t ms);
 void dw_app_enc(dw_app_t *a, int enc, int delta);
 void dw_app_button(dw_app_t *a, int btn, int down);
@@ -110,8 +112,10 @@ void dw_app_midi(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);   /* MIDI
  * performance messages, and MIDI clock, start, continue and stop for the arpeggiator */
 void dw_app_midi_audio(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);
 #define DW_SYSEX_DUMP 57u      /* F0 42 3n 03 40, 51 bytes, F7 */
-/* a DW-8000 SysEx frame (p: the bytes between F0 and F7). Returns the reply's length written to out (F0 .. F7, at most
- * DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is not the DW-8000's or not on its channel */
+/* a DW-8000 SysEx frame (p: the bytes between F0 and F7), or our own NAME (7D 44 47 06, then 1..15 characters,
+ * ASCII 32..95: the edit buffer's program name, for a WRITE REQUEST after it; the page installs a bank so). Returns the
+ * reply's length written to out (F0 .. F7, at most DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is not the
+ * DW-8000's (nor ours) or not on its channel */
 int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
 /* the panel's changes for the computer (the editor page follows them), from the main loop while it reads: the next
  * message due into out (at most DW_SYSEX_DUMP bytes), its length, 0 none. A PARAMETER CHANGE (F0 42 3n 03 41 offset

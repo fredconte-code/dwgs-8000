@@ -21,7 +21,7 @@ loaded ROMs and programs: load them again after coming back. All tests pass in t
 
 | Part | Source |
 |---|---|
-| Programs | Without a factory bank, bank A holds DWGS-8000's own 64 (`tools/gen_presets.py`): John Carpenter's palette and the synthesizer records of the 1980s (11..28: the Carpenter palette, 11 the opener; 31 basses, 41 pads and strings, 51 brass, 61 leads, 71 keys and bells, 81 sequences, drones and effects). A program written there replaces it until GLO's RESTORE BANK brings the bank back; bank B starts as the init program |
+| Programs | DWGS-8000's own banks (`tools/banks/`, 64 programs each): A CARPENTER (John Carpenter's palette and the synthesizer records of the 1980s) and B RAIN CITY (polysynth brass and pads of science-fiction scores, the Berlin school, Italo and synthwave) built in when there is no factory bank; C SYNTH POP, D AMBIENT, E FUNK, F DARKWAVE, G CHIPTUNE and H STUDIO on the page's Banks tab, which installs any of the eight into any bank. A program written there replaces it until GLO's RESTORE BANK brings the bank back (A and B as built in; C..H as the init program). A newly installed firmware starts on A11 |
 | Without the user's ROMs | DWGS-8000's own ROM: sixteen band-limited waves in the DWGS format (`tools/gen_waves.py`) and tables of its own design in the OS's formats (`tools/gen_tables.py`: equal temperament, envelope, MG, autobend and portamento times) |
 | Waves | The user's four wave ROMs (or the own waves), played as the DWGS chip plays them: 50 kHz, 18-bit phase, the octave table from the frequency word's top bit, 8-bit samples, zero-order hold |
 | Pitch, octaves, interval, detune, bend, master tune | The OS v13 routines (`0xED64`, `0xE063`) and tables (`0xF950`, `0xFF9C`, `0xFFA6`) |
@@ -42,7 +42,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 |---|---|
 | Keys | Play (velocity from the keys' sensing); OCT- / OCT+ shift by octaves |
 | PRESET | Program 11..88 in the current bank |
-| SEL | The bank: eight of 64 programs, A..H (the factory banks in A and B when built with them, else the own bank in A; C..H start as the init program). A tap, the next bank (H then A); held, PRESET chooses it. The program number is kept. Only the bank playing is in RAM: a change reads it from the flash |
+| SEL | The bank: eight of 64 programs, A..H (the factory banks in A and B when built with them, else the own banks A and B; C..H start as the init program). A tap, the next bank (H then A); held, PRESET chooses it. The program number is kept. Only the bank playing is in RAM: a change reads it from the flash |
 | SELECT | Parameter, by the DW-8000's numbers (11..83) |
 | ALGO | The selected parameter's value |
 | K1 K2 K3 K4 | Cutoff, resonance, VCF EG intensity, delay level |
@@ -57,7 +57,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | PLAY | Starts and stops the Euclidean sequencer (lit while it runs) |
 | GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too), stereo (on by default: the dry sound in the middle, the delay's echoes spread, the right channel's tap modulated the other way and up to 10 ms later; off: the DW-8000's mono, the same on both sides), restore bank (ALGO chooses A..H, SAVE twice: the programs written to that bank erased, the build's bank back) |
 | MIDI | As the DW-8000's MIDI implementation (service manual): notes (folded into 24..108), pitch bend, CC 1 (OSC MG) and CC 2 (VCF MG) at 5 bits, CC 7 volume, CC 64 hold, CC 65 portamento, aftertouch at 6 bits (poly pressure taken as the highest), bank select (CC 0, 0..7: A..H; kept for the program changes after it) and program change (0..63 in that bank, 64..127 the next: with no bank select, A and B as before; the DW-8000 folds 64..127 onto 0..63) |
-| SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; and the ROM loader's (`ui/romload.h`). Out, as the panel changes (`dw_app_tx`), so the page follows it: a parameter change for a value turned, a data dump when several change at once (COMPARE), a bank select and a program change when another program plays; never what the computer itself sent |
+| SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; DWGS-8000's NAME (`F0 7D 44 47 06`, up to 15 characters, upper case: the edit buffer's name, kept by a data load and written with it); and the ROM loader's (`ui/romload.h`, commands 01..05). Out, as the panel changes (`dw_app_tx`), so the page follows it: a parameter change for a value turned, a data dump when several change at once (COMPARE), a bank select and a program change when another program plays; never what the computer itself sent |
 | Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`); the boot screen stays 1.5 s longer, the keys already playing |
 
 ## Layout
@@ -71,11 +71,12 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | `host/` | Host tools: the simulator (`sim.c`) and a renderer (`render.c`) |
 | `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`, `test_chord.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `chord.txt`, `tell.txt`, `romload.txt`, `presets.txt`, `banks.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
 | `tools/gen_waves.py`, `tools/gen_tables.py` | Write the own ROM's waves and tables as C (`engine/dw_waves.c`, `engine/dw_tables.c`) |
-| `tools/gen_presets.py` | Writes the own bank as C (`engine/dw_presets.c`): each program as the init program with its changes, and what the sound is after |
+| `tools/banks/`, `tools/preset_kit.py` | The own banks, `bank_a.py`..`bank_h.py`: each program as the init program with its changes (the shorthand in `preset_kit.py`), and what the sound is after |
+| `tools/gen_presets.py` | Checks the banks and writes A and B as C (`engine/dw_presets.c`) and all eight as JSON for the page (`web/banks/`): `cd tools && python3 gen_presets.py ../engine/dw_presets.c ../web/banks` |
 | `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |
 | `tools/tape_bank.py` | Decodes a DW-8000 tape dump (WAV) into its 64 programs, as JSON (`web/tape.mjs` is its port) |
 | `tools/logo_svg.py` | Draws `web/logo.svg` from the splash's polygons |
-| `web/` | The player's page: editor, ROM loader, presets and tape dumps over Web MIDI (published as the site) |
+| `web/` | The player's page: editor, ROM loader, presets and tape dumps, the own banks to install, over Web MIDI (published as the site) |
 
 Korg data (wave ROMs, OS tables, factory programs) never enters the repository. The firmware plays the ROMs the
 player loads into the flash (`ui/romload.c`: the OS ROM and the four wave ROMs, 148 KiB at 0x97000, checked by CRC-32

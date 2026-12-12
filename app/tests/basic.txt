@@ -87,7 +87,8 @@ expect voices 1
 press GLO
 turn ALGO -1
 press HOME
-wait 4000
+# B22 (RAIN CITY PAD) dies away over some ten seconds
+wait 15000
 expect voices 0
 # UNISON 1 (GLOBAL's key assign, the row above HOLD): every voice on one key
 press GLO

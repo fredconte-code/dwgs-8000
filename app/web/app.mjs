@@ -3,7 +3,7 @@
 // (romsysex.mjs) and the presets, over Web MIDI to the FM-1.
 import * as R from "./romsysex.mjs";
 import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, isVoiceMessage, programNumber,
-  paramChangeIn, programChangeIn, bankSelectIn, selectProgram, BANKS } from "./params.mjs";
+  paramChangeIn, programChangeIn, bankSelectIn, selectProgram, nameFrame, BANKS } from "./params.mjs";
 import { decodeTape, wavSamples } from "./tape.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -607,8 +607,84 @@ async function backup() {
   }
 }
 
+/* ---------------------------------------------------------------- banks --- */
+// DWGS-8000's own banks (banks/, written by tools/gen_presets.py): pick one, install it into any bank, names and all
+const kit = { banks: [], chosen: null };
+
+async function loadKit() {
+  try {
+    const r = await fetch("banks/index.json");
+    if (!r.ok) throw new Error(`banks/index.json: ${r.status}`);
+    kit.banks = await r.json();
+  } catch (e) {
+    status("kit-status", `The banks did not load: ${e.message}`, "bad");
+    return;
+  }
+  const list = $("banklist");
+  list.replaceChildren(...kit.banks.map((b, i) => {
+    const el = document.createElement("button");
+    el.className = "bankcard";
+    el.setAttribute("aria-pressed", "false");
+    el.innerHTML = `<b></b><span class="title"></span><span class="theme"></span>`;
+    el.querySelector("b").textContent = b.letter;
+    el.querySelector(".title").textContent = b.built_in ? `${b.title} · built in` : b.title;
+    el.querySelector(".theme").textContent = b.theme;
+    el.onclick = () => chooseKit(i);
+    return el;
+  }));
+}
+
+async function chooseKit(i) {
+  const b = kit.banks[i];
+  for (const [j, el] of [...$("banklist").children].entries()) el.setAttribute("aria-pressed", String(j === i));
+  $("kit-target").value = String(BANKS.indexOf(b.letter));
+  $("kit-go").disabled = true;
+  status("kit-status", "");
+  try {
+    const r = await fetch(`banks/${b.file}`);
+    if (!r.ok) throw new Error(`${b.file}: ${r.status}`);
+    kit.chosen = await r.json();
+  } catch (e) {
+    kit.chosen = null;
+    status("kit-status", e.message, "bad");
+    return;
+  }
+  $("kit-names").replaceChildren(...kit.chosen.programs.map((p, k) => {
+    const li = document.createElement("li");
+    li.textContent = `${programNumber(k)} ${p.name}`;
+    return li;
+  }));
+  $("kit-go").disabled = false;
+}
+
+async function installKit() {
+  if (!midi.output) { status("kit-status", "Connect the FM-1 first", "bad"); return; }
+  const bank = +$("kit-target").value, { title, programs } = kit.chosen;
+  busy = true;
+  $("kit-go").disabled = true;
+  try {
+    for (const [i, p] of programs.entries()) {
+      for (const m of selectProgram(CH, bank, i)) send(m);
+      await sleep(60);
+      send(sx.dataLoad(CH, p.values));          // a data load keeps the edit buffer's name: the NAME frame sets it
+      send(nameFrame(p.name));
+      send(sx.writeRequest(CH, i));
+      const r = await expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
+      if (r !== 0x21) throw new Error(`${BANKS[bank]}${programNumber(i)} not written`);
+      status("kit-status", `Writing ${BANKS[bank]}${programNumber(i)}…`);
+    }
+    status("kit-status", `${title} installed in bank ${BANKS[bank]}`, "ok");
+  } catch (e) {
+    status("kit-status", e.message, "bad");
+  } finally {
+    busy = false;
+    $("kit-go").disabled = false;
+    choose(bank, 0);
+  }
+}
+
 /* ---------------------------------------------------------------- wiring --- */
-// the tabs; the address's #roms, #presets or #install opens that one
+// the tabs; the address's #roms, #presets, #banks or #install opens that one
 function tabs() {
   const show = (name) => {
     for (const o of document.querySelectorAll("[data-tab]")) o.setAttribute("aria-selected", String(o.dataset.tab === name));
@@ -645,6 +721,7 @@ function wire() {
   $("syx-file").onchange = (e) => readPresets(e.target.files[0]);
   $("syx-send").onclick = sendPresets;
   $("bak-go").onclick = backup;
+  $("kit-go").onclick = installKit;
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, select")) return;
     if (e.key === "ArrowUp") { e.preventDefault(); setValue(state.sel, state.values[state.sel] + 1); }
@@ -655,6 +732,7 @@ function wire() {
 if (PARAMS.length !== NPARAM) throw new Error("params");
 buildChart();
 buildPrograms();
+loadKit();
 tabs();
 wire();
 render();

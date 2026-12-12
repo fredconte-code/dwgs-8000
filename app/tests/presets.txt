@@ -1,8 +1,9 @@
-# The own bank (engine/dw_presets.c, tools/gen_presets.py) in bank A when the build has no factory bank:
+# The own banks (engine/dw_presets.c, tools/gen_presets.py) in banks A and B when the build has no factory bank:
 # build/sim tests/presets.txt OUT_DIR, on a build without DW8000_DATA
 wait 100
 expect bank_own 64
 expect program 11
+expectname NIGHT STALKER
 # it plays: A11 under a low chord
 key 0 100
 key 7 100
@@ -52,3 +53,12 @@ press SAVE
 press SAVE
 wait 20
 expect bank_own 63
+# bank B is our own too (SEL keeps the program number; B11 its opener)
+press SEL
+wait 20
+expect bank 1
+expect bank_own 64
+turn PRESET -3
+wait 20
+expect program 11
+expectname NEON RAIN BRASS

@@ -32,6 +32,19 @@ expect reply_4 33
 expect program 16
 expect edited 0
 expect store_writes 2
+# our own NAME (7D 44 47 06, the characters) names the edit buffer; a WRITE REQUEST after it keeps the name (program 6)
+sysex 7D4447064D5920474C415353
+expectname MY GLASS
+sysex 4230031106
+expect program 17
+turn PRESET -1
+turn PRESET 1
+expect program 17
+expectname MY GLASS
+# a name in lower case, or longer than 15, is not ours
+sysex 7D4447066162
+expect reply_len -1
+expectname MY GLASS
 # not the DW-8000's
 sysex 42300410
 expect reply_len -1

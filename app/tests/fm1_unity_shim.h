@@ -24,3 +24,6 @@ int ann_on(void);
 void ann_say(const char *s, int a, int b);
 void ann_tick(uint32_t ms);
 #define ANN_NOW 1
+#ifndef FM1B_BUILD
+#define FM1B_BUILD 0u      /* the build id fm1-base's build passes with -D */
+#endif

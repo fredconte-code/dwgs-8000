@@ -58,6 +58,13 @@ export const sx = {
   writeRequest: (ch, program) => [0xf0, 0x42, 0x30 | ch, 0x03, 0x11, program, 0xf7],
 };
 
+// DWGS-8000's own NAME frame (F0 7D 44 47 06, the characters, F7): names the edit buffer, which a WRITE REQUEST then
+// keeps with the program. The names the panel shows: 1..15 characters, upper case, ASCII 32..95.
+export function nameFrame(name) {
+  if (!/^[ -_]{1,15}$/.test(name)) throw new Error(`not a program name: ${JSON.stringify(name)}`);
+  return [0xf0, 0x7d, 0x44, 0x47, 0x06, ...[...name].map((c) => c.charCodeAt(0)), 0xf7];
+}
+
 // a DATA DUMP frame (F0 42 3n 03 40, 51 values, F7): its values, or null
 export function dumpValues(b) {
   if (b.length !== 6 + NPARAM || b[0] !== 0xf0 || b[1] !== 0x42 || (b[2] & 0xf0) !== 0x30 || b[3] !== 0x03 ||

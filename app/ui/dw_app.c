@@ -177,8 +177,8 @@ static void bank_defaults(dw_app_t *a, int b)
     int i;
     for (i = 0; i < DW_PROGRAMS; i++) {
         const dw_program_t *f = dw_factory(b, i);
-        if (!f && b == 0 && !dw_factory_banks())
-            f = &DW_OWN_BANK[i];                   /* no factory bank: our own in bank A */
+        if (!f && b < 2 && !dw_factory_banks())
+            f = &DW_OWN_BANKS[b][i];               /* no factory bank: our own in banks A and B */
         if (f)
             a->bank[i] = *f;
         else
@@ -248,16 +248,23 @@ static void settings_defaults(dw_settings_t *s)
     chord_defaults(&s->chord);
 }
 
-static void settings_load(dw_app_t *a)
+/* the settings; those saved before `build` was added are taken too, their build 0 */
+static int settings_load(dw_app_t *a)          /* 1 loaded, 0 the defaults */
 {
     dw_settings_t *s = &a->set;
-    if (!a->store.load || a->store.load(STORE_SETTINGS, s, sizeof *s) != (int)sizeof *s || s->magic != SETTINGS_MAGIC
+    int n;
+    memset(s, 0, sizeof *s);
+    n = a->store.load ? a->store.load(STORE_SETTINGS, s, sizeof *s) : -1;
+    if ((n != (int)sizeof *s && n != (int)__builtin_offsetof(dw_settings_t, build)) || s->magic != SETTINGS_MAGIC
         || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank >= DW_BANKS
         || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp)
-        || !seq_cfg_valid(&s->seq))
+        || !seq_cfg_valid(&s->seq)) {
         settings_defaults(s);
+        return 0;
+    }
     if (!chord_cfg_valid(&s->chord))
         chord_defaults(&s->chord);
+    return 1;
 }
 
 static int settings_save(dw_app_t *a) { return a->store.save ? a->store.save(STORE_SETTINGS, &a->set, sizeof a->set) : -1; }
@@ -786,6 +793,17 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
 {
     int ch, i;
     dw_program_t prog;
+    if (n >= 4 && p[0] == 0x7D && p[1] == 0x44 && p[2] == 0x47 && p[3] == 0x06) {   /* our own: NAME */
+        if (n > 4 + 15)
+            return -1;
+        for (i = 4; i < (int)n; i++)
+            if (p[i] < 32 || p[i] > 95)
+                return -1;
+        memset(a->edit.name, 0, sizeof a->edit.name);
+        memcpy(a->edit.name, p + 4, n - 4);
+        a->dirty = 1;
+        return 0;
+    }
     if (n < 2 || p[0] != 0x42)
         return -1;
     ch = p[1] & 0x0F;
@@ -933,14 +951,15 @@ int dw_app_lit_buttons(const dw_app_t *a)
     return b;
 }
 
-void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
+void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store, uint32_t build)
 {
+    int loaded;
     memset(a, 0, sizeof *a);
     a->synth = synth;
     if (store)
         a->store = *store;
     a->factory_banks = dw_factory_banks();
-    settings_load(a);
+    loaded = settings_load(a);
     arp_init(&a->arp, arp_emit, synth);
     chord_init(&a->chord, chord_out, a);
     a->chord.cfg = a->set.chord;
@@ -948,6 +967,12 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
     seq_init(&a->seq, seq_emit, seq_tick, a);
     a->seq.cfg = a->set.seq;
     a->bank_loaded = -1;                           /* (dw_app_load_program loads it) */
+    if (a->set.build != build) {                   /* a new firmware: A11, and the build kept for the next start */
+        a->set.build = build;
+        a->set.bank = a->set.prog = 0;
+        if (loaded)                                /* (none saved yet: A11 anyway, nothing to write) */
+            settings_save(a);
+    }
     a->param = P_CUTOFF;
     push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
     dw_app_load_program(a, a->set.bank, a->set.prog);

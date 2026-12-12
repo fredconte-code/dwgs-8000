@@ -15,8 +15,10 @@
  *   splash FILE.png [SCALE]  the boot screen
  *   wav FILE.wav          start recording the output; wavstop ends it
  *   reboot                start again with what the store and the flash hold
+ *   install               the same, as a new firmware build (as after an install)
  *   sysexfile FILE.syx    every SysEx frame in the file, in order (the ROM loader's, the DW-8000's)
  *   flashpoke OFF HEX     a byte of the ROM loader's flash region set (a torn or damaged ROM)
+ *   expectname TEXT       the program's name (the edit buffer's)
  *   expect WHAT N         program (11..88), bank (0..7: A..H), param (panel number), value, page, edited, comparing,
  *                         voices (sounding), peak_db_min (since the last wav), store_writes, rl_code (the ROM
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
@@ -24,7 +26,8 @@
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
  *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, chord_on,
  *                         chord_key (0 C .. 11 B), chord_type (the audio thread's), mono (STEREO off, as the audio
- *                         thread has it), bank_own (bank A's programs that are the own bank's, dw_presets.c),
+ *                         thread has it), bank_own (the programs of bank A or B, as loaded, that are its own
+ *                         bank's, dw_presets.c),
  *                         tx_params, tx_dumps, tx_programs (what dw_app_tx told the computer, counted since the start),
  *                         tx_param, tx_value (the last parameter change's offset and value), tx_program (the last
  *                         program told, bank x 64 + program, from its bank select and program change)
@@ -184,10 +187,12 @@ static void run_ms(uint32_t ms)
     }
 }
 
+static uint32_t sim_build = 1;          /* the firmware's build: "install" makes a new one */
+
 static void boot(void)
 {
     dw_synth_init(&synth, rom, delay_line);
-    dw_app_init(&app, &synth, &STORE);
+    dw_app_init(&app, &synth, &STORE, sim_build);
     dw_app_time(&app, now_ms);
     frame();
 }
@@ -259,7 +264,7 @@ static int expect(const char *what, int want, int line)
     else if (!strcmp(what, "bank_own")) {
         int i;
         for (i = got = 0; i < DW_PROGRAMS; i++)
-            got += app.bank_loaded == 0 && !memcmp(&app.bank[i], &DW_OWN_BANK[i], sizeof DW_OWN_BANK[i]);
+            got += app.bank_loaded < 2 && !memcmp(&app.bank[i], &DW_OWN_BANKS[app.bank_loaded][i], sizeof app.bank[i]);
     }
     else if (!strcmp(what, "seq_steps"))
         got = (int)app.seq.count;
@@ -437,7 +442,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "line %d: no WAV written\n", ln);
                 fails++;
             }
-        } else if (!strcmp(cmd, "reboot")) {
+        } else if (!strcmp(cmd, "reboot") || !strcmp(cmd, "install")) {
+            sim_build += cmd[0] == 'i';
             choose_rom();
             boot();
         } else if (!strcmp(cmd, "sysexfile")) {
@@ -446,6 +452,17 @@ int main(int argc, char **argv)
             uint32_t off = (uint32_t)strtoul(a, 0, 0);
             if (off < RL_SIZE)
                 flash[off] = (uint8_t)strtol(b, 0, 16);
+        } else if (!strcmp(cmd, "expectname")) {     /* the program's name as it plays, the rest of the line */
+            char *want = line + strlen("expectname"), *end;
+            while (*want == ' ')
+                want++;
+            end = want + strlen(want);
+            while (end > want && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' '))
+                *--end = 0;
+            if (strcmp(app.edit.name, want)) {
+                fprintf(stderr, "line %d: expectname %s, got %s\n", ln, want, app.edit.name);
+                fails++;
+            }
         } else if (!strcmp(cmd, "expect")) {
             fails += expect(a, atoi(b), ln);
         } else {

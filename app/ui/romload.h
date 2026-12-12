@@ -13,7 +13,8 @@
  *   03 CRC*5                 end: the payload's CRC-32 (zlib's); checked against the flash, then the head written
  *   04                       status
  *   05                       remove: the head erased, so no ROM in the flash (DWGS-8000's own plays again)
- * Each answered with 7D 44 47 7F CODE ARG*4: RL_OK and the next offset wanted (begin, data), or an error. */
+ * Each answered with 7D 44 47 7F CODE ARG*4: RL_OK and the next offset wanted (begin, data), or an error. Commands 06
+ * and up are the instrument's (ui/dw_app.h: 06 NAME, the edit buffer's program name), not the loader's. */
 #pragma once
 #include <stdint.h>
 

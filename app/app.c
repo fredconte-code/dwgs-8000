@@ -176,7 +176,7 @@ static void start(void)
 {
     dw_synth_init(&synth, find_rom(), delay_line);
     dw_synth_split(&synth, &CORE2);
-    dw_app_init(&dw, &synth, &STORE);
+    dw_app_init(&dw, &synth, &STORE, FM1B_BUILD);
     no_rom = 0;
 }
 

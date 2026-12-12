@@ -212,7 +212,7 @@ int rl_sysex(rl_t *r, const uint8_t *p, uint32_t n, uint8_t *out, int *ev)
             return reply(out, RL_FLASH, 0);
         *ev = RL_EV_REMOVED;
         return reply(out, RL_OK, 0);
-    default:
-        return reply(out, RL_BAD_FRAME, 0);
+    default:                                       /* 06 on: the instrument's own (dw_app_sysex) */
+        return p[3] >= 0x06 ? -1 : reply(out, RL_BAD_FRAME, 0);
     }
 }
