@@ -4,6 +4,7 @@ name = "DWGS8000"
 id_prefix = "FM-1_26683"         # package identity ("CONTE" on a phone's keys): dev FM-1_2668300, releases FM-1_26683XXYYZZ
 usb_manufacturer = "Conte Audio Lab"
 usb_product = "DWGS-8000"
+title = "DWGS-8000"             # the name hubs show (else usb_manufacturer)
 # the engine and the screens: separate units, the engine at -O2 (the audio path), the screens and data at -Os
 o2 = ["engine/dw_core.c", "engine/dw_synth.c", "engine/dw_params.c", "engine/dw_data_select.c", "ui/gfx.c",
       "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]

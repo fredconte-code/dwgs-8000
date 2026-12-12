@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "dwgs8000",
+  "name": "DWGS-8000",
+  "author": "Conte Audio Lab",
+  "license": "GPL-3.0-only",
+  "tagline": "a DWGS synthesizer for the FM-1, played from the ROMs of your own DW-8000",
+  "description": "An eight-voice DWGS synthesizer after the Korg DW-8000: the OS's envelopes and pitch maths, the DWGS waves from the ROMs of your own DW-8000, a model of the NJM2069 filter, the digital delay, and the original panel numbering on the FM-1's screen.",
+  "tags": ["synth"],
+  "install": "https://fredconte-code.github.io/dwgs-8000/#install",
+  "site": "https://fredconte-code.github.io/dwgs-8000/",
+  "source": "https://github.com/fredconte-code/dwgs-8000",
+  "screenshot": "docs/card.png",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["bluetooth-midi", "usb-audio-in", "usb-audio-out", "velocity", "pressure", "screen-reader"]
+  },
+  "credits": "Built on fm1-base (MPL-2.0)."
+}
