@@ -24,7 +24,10 @@
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
  *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, chord_on,
  *                         chord_key (0 C .. 11 B), chord_type (the audio thread's), mono (STEREO off, as the audio
- *                         thread has it), bank_own (bank A's programs that are the own bank's, dw_presets.c)
+ *                         thread has it), bank_own (bank A's programs that are the own bank's, dw_presets.c),
+ *                         tx_params, tx_dumps, tx_programs (what dw_app_tx told the computer, counted since the start),
+ *                         tx_param, tx_value (the last parameter change's offset and value), tx_program (the last
+ *                         program change's number)
  */
 #include <math.h>
 #include <stddef.h>
@@ -130,6 +133,26 @@ static void frame(void)
     app.dirty = 0;
 }
 
+/* what the app tells the computer (dw_app_tx), as app.c sends it from the main loop */
+static int tx_params, tx_dumps, tx_programs, tx_param = -1, tx_value = -1, tx_program = -1;
+static void tell_computer(void)
+{
+    uint8_t m[DW_SYSEX_DUMP];
+    int r;
+    while ((r = dw_app_tx(&app, m)) > 0) {
+        if (r == 8 && m[4] == 0x41) {
+            tx_params++;
+            tx_param = m[5];
+            tx_value = m[6];
+        } else if (r == (int)DW_SYSEX_DUMP && m[4] == 0x40) {
+            tx_dumps++;
+        } else if (r == 2 && (m[0] & 0xF0) == 0xC0) {
+            tx_programs++;
+            tx_program = m[1];
+        }
+    }
+}
+
 static void run_ms(uint32_t ms)
 {
     uint32_t end = now_ms + ms;
@@ -154,6 +177,7 @@ static void run_ms(uint32_t ms)
         if (now_ms >= next_frame) {
             next_frame = now_ms + FRAME_MS;
             frame();
+            tell_computer();
         }
     }
 }
@@ -210,6 +234,18 @@ static int expect(const char *what, int want, int line)
         got = app.seq.key;
     else if (!strcmp(what, "seq_octave"))
         got = app.seq.octave;
+    else if (!strcmp(what, "tx_params"))
+        got = tx_params;
+    else if (!strcmp(what, "tx_param"))
+        got = tx_param;
+    else if (!strcmp(what, "tx_value"))
+        got = tx_value;
+    else if (!strcmp(what, "tx_dumps"))
+        got = tx_dumps;
+    else if (!strcmp(what, "tx_programs"))
+        got = tx_programs;
+    else if (!strcmp(what, "tx_program"))
+        got = tx_program;
     else if (!strcmp(what, "chord_on"))
         got = app.chord.on;
     else if (!strcmp(what, "chord_key"))

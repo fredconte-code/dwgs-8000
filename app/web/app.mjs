@@ -2,7 +2,8 @@
 // DWGS-8000's page: the editor (the DW-8000's SysEx: data dumps, parameter changes, write requests), the ROM loader
 // (romsysex.mjs) and the presets, over Web MIDI to the FM-1.
 import * as R from "./romsysex.mjs";
-import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, isVoiceMessage, programNumber } from "./params.mjs";
+import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, isVoiceMessage, programNumber,
+  paramChangeIn, programChangeIn } from "./params.mjs";
 import { decodeTape, wavSamples } from "./tape.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -44,11 +45,34 @@ function onMessage(e) {
       w.resolve(v);
     }
   }
+  if (busy) return;
   const dump = dumpValues(b);
-  if (dump && !state.comparing && !busy) {
+  if (dump && !state.comparing) {
     state.values = dump;
     if (!state.stored) state.stored = dump.slice();
     render();
+  }
+  // the FM-1's panel: a knob turned there shows here, selected; another program there, here (its dump asked for)
+  const change = paramChangeIn(b);
+  if (change) {
+    const [i, v] = change;
+    if (state.comparing) {                        // the FM-1 plays the stored program, now edited: leave COMPARE
+      showCompare(false);
+      sync();
+    } else {
+      state.values[i] = v;
+      pending.delete(i);
+    }
+    state.sel = i;
+    render();
+  }
+  const program = programChangeIn(b);
+  if (program) {
+    [state.bank, state.prog] = program;
+    state.stored = null;
+    showCompare(false);
+    render();
+    sync();
   }
 }
 
@@ -352,9 +376,13 @@ async function choose(bank, prog) {
   sync();
 }
 
-function setCompare(on) {
+function showCompare(on) {
   state.comparing = on;
   $("compare").setAttribute("aria-pressed", String(on));
+}
+
+function setCompare(on) {
+  showCompare(on);
   if (midi.output && state.stored) send(sx.dataLoad(CH, on ? state.stored : state.values));
 }
 

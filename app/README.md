@@ -57,7 +57,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | PLAY | Starts and stops the Euclidean sequencer (lit while it runs) |
 | GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too), stereo (on by default: the dry sound in the middle, the delay's echoes spread, the right channel's tap modulated the other way and up to 10 ms later; off: the DW-8000's mono, the same on both sides), restore bank (ALGO chooses A or B, SAVE twice: the programs written to that bank erased, the build's bank back) |
 | MIDI | As the DW-8000's MIDI implementation (service manual): notes (folded into 24..108), pitch bend, CC 1 (OSC MG) and CC 2 (VCF MG) at 5 bits, CC 7 volume, CC 64 hold, CC 65 portamento, aftertouch at 6 bits (poly pressure taken as the highest), program change (0..63 bank A, 64..127 bank B: the DW-8000 folds 64..127 onto 0..63) |
-| SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; and the ROM loader's (`ui/romload.h`) |
+| SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; and the ROM loader's (`ui/romload.h`). Out, as the panel changes (`dw_app_tx`), so the page follows it: a parameter change for a value turned, a data dump when several change at once (COMPARE), a program change when another program plays; never what the computer itself sent |
 | Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`); the boot screen stays 1.5 s longer, the keys already playing |
 
 ## Layout
@@ -69,7 +69,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | `web/` | The ROM loader's frames (`romsysex.mjs`), shared by the page and the tests |
 | `app.c`, `app.h`, `fm1.toml`, `words.tsv` | The fm1-base app around them |
 | `host/` | Host tools: the simulator (`sim.c`) and a renderer (`render.c`) |
-| `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`, `test_chord.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `loop.txt`, `romload.txt`, `presets.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
+| `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`, `test_chord.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `chord.txt`, `tell.txt`, `romload.txt`, `presets.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
 | `tools/gen_waves.py`, `tools/gen_tables.py` | Write the own ROM's waves and tables as C (`engine/dw_waves.c`, `engine/dw_tables.c`) |
 | `tools/gen_presets.py` | Writes the own bank as C (`engine/dw_presets.c`): each program as the init program with its changes, and what the sound is after |
 | `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |

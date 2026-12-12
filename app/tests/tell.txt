@@ -1,0 +1,53 @@
+# The panel's changes told to the computer, for the editor page (dw_app_tx): build/sim tests/tell.txt OUT_DIR
+wait 200
+# nothing changed since it started: nothing told
+expect tx_params 0
+expect tx_dumps 0
+expect tx_programs 0
+# K1 and ALGO set the cutoff (offset 15): PARAMETER CHANGEs, the last with its value
+turn K1 1
+turn ALGO -70
+wait 50
+turn ALGO 10
+wait 50
+expect tx_param 15
+expect tx_value 10
+# a PARAMETER CHANGE from the computer (resonance, offset 16, to 7) is not told back
+wait 50
+sysex 423003411007
+wait 50
+expect tx_param 15
+# a value it clamps is told back as it is (resonance's top is 31)
+sysex 423003411050
+wait 50
+expect tx_param 16
+expect tx_value 31
+# another program on the panel: a program change (bank A program 12, the second)
+turn PRESET 1
+wait 50
+expect tx_programs 1
+expect tx_program 1
+# one from MIDI is not told back, nor its values
+midi C0 05
+wait 50
+expect program 16
+expect tx_programs 1
+expect tx_dumps 0
+# several values changed at once (COMPARE after four edits): a DATA DUMP
+turn K1 3
+wait 20
+turn K2 3
+wait 20
+turn K3 3
+wait 20
+turn K4 3
+wait 50
+expect tx_dumps 0
+hold EDIT 600
+wait 50
+expect comparing 1
+expect tx_dumps 1
+# a DATA LOAD from the computer is not told back
+sysex 42300340000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+wait 50
+expect tx_dumps 1

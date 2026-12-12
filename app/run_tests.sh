@@ -13,6 +13,7 @@ run() {
     mkdir -p build/test-out
     ./build/sim tests/basic.txt build/test-out
     ./build/sim tests/sysex.txt build/test-out
+    ./build/sim tests/tell.txt build/test-out
     ./build/sim tests/arp.txt build/test-out
     ./build/sim tests/seq.txt build/test-out
     ./build/sim tests/chord.txt build/test-out

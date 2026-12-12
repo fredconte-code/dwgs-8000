@@ -13,6 +13,7 @@
 #define WRITE_WINDOW_MS 3000u
 #define EDIT_COMPARE_MS 500u           /* EDIT held this long: COMPARE */
 #define SAY_MS 1400u
+#define TX_DUMP_AT 4                   /* this many values changed at once: a dump, not parameter changes */
 
 static const int KNOB_PARAM[4] = {P_CUTOFF, P_RESO, P_EG_INT, P_DL_LEVEL};
 
@@ -276,6 +277,15 @@ void dw_app_load_program(dw_app_t *a, int bank, int prog)
 }
 
 int dw_app_value(const dw_app_t *a, int param) { return (a->comparing ? a->stored : a->edit).p[param]; }
+
+/* the computer knows what plays now (dw_app_tx tells it only what changes after) */
+static void told_all(dw_app_t *a)
+{
+    int i;
+    a->told_prog = a->bank_sel * DW_PROGRAMS + a->prog;
+    for (i = 0; i < DW_NPARAM; i++)
+        a->told[i] = (uint8_t)dw_app_value(a, i);
+}
 
 void dw_app_select_param(dw_app_t *a, int param)
 {
@@ -719,6 +729,7 @@ void dw_app_midi(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
         return;
     if ((st & 0xF0) == 0xC0) {                     /* program change: 0..63 bank A, 64..127 bank B */
         dw_app_load_program(a, d1 >> 6, d1 & 63);
+        told_all(a);                               /* the sender knows (and asks for the dump it wants) */
         return;
     }
     push(a, CMD_MIDI, st, d1, d2);
@@ -759,7 +770,7 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
             return -1;
         sysex_short(out, ch, 0x40);
         for (i = 0; i < DW_NPARAM; i++)
-            out[5 + i] = a->edit.p[i];
+            out[5 + i] = a->told[i] = a->edit.p[i];
         out[5 + DW_NPARAM] = 0xF7;
         return 6 + DW_NPARAM;
     case 0x40:                                     /* DATA LOAD: into the edit buffer, the name kept */
@@ -777,12 +788,14 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
         a->edited = memcmp(a->edit.p, a->stored.p, DW_NPARAM) != 0;
         a->write_armed = 0;
         push_program(a, &a->edit);
+        memcpy(a->told, a->edit.p, DW_NPARAM);
         dw_app_say(a, "SYSEX", "LOADED");
         return 0;
     case 0x41:                                     /* PARAMETER CHANGE: offset, value */
         if (n != 6 || p[4] >= DW_NPARAM)
             return -1;
         dw_app_set_param(a, p[4], p[5]);
+        a->told[p[4]] = p[5];                      /* (clamped here: told back its value) */
         return 0;
     case 0x11:                                     /* WRITE REQUEST: the edit buffer to a program of this bank */
         if (n != 5 || p[4] >= DW_PROGRAMS)
@@ -794,6 +807,38 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
     default:
         return -1;
     }
+}
+
+int dw_app_tx(dw_app_t *a, uint8_t *out)
+{
+    int ch = a->set.midi_ch ? a->set.midi_ch - 1 : 0, prog = a->bank_sel * DW_PROGRAMS + a->prog, i, n = 0, first = -1;
+    if (prog != a->told_prog) {
+        told_all(a);
+        out[0] = (uint8_t)(0xC0 | ch);
+        out[1] = (uint8_t)prog;
+        return 2;
+    }
+    for (i = 0; i < DW_NPARAM; i++)
+        if (a->told[i] != dw_app_value(a, i)) {
+            if (first < 0)
+                first = i;
+            n++;
+        }
+    if (!n)
+        return 0;
+    if (n >= TX_DUMP_AT) {
+        sysex_short(out, ch, 0x40);
+        for (i = 0; i < DW_NPARAM; i++)
+            out[5 + i] = a->told[i] = (uint8_t)dw_app_value(a, i);
+        out[5 + DW_NPARAM] = 0xF7;
+        return 6 + DW_NPARAM;
+    }
+    a->told[first] = (uint8_t)dw_app_value(a, first);
+    sysex_short(out, ch, 0x41);
+    out[5] = (uint8_t)first;
+    out[6] = a->told[first];
+    out[7] = 0xF7;
+    return 8;
 }
 
 void dw_app_time(dw_app_t *a, uint32_t ms)
@@ -873,6 +918,7 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
     a->param = P_CUTOFF;
     push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
     dw_app_load_program(a, a->set.bank, a->set.prog);
+    told_all(a);
     a->prog_shown_until = 0;
     a->dirty = 1;
 }

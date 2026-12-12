@@ -66,6 +66,20 @@ export function dumpValues(b) {
   return v.every((x, i) => x <= PARAMS[i].max) ? v : null;
 }
 
+// a PARAMETER CHANGE frame (F0 42 3n 03 41 offset value F7), as the FM-1 sends one when a knob turns: [offset, value],
+// or null
+export function paramChangeIn(b) {
+  if (b.length !== 8 || b[0] !== 0xf0 || b[1] !== 0x42 || (b[2] & 0xf0) !== 0x30 || b[3] !== 0x03 || b[4] !== 0x41 ||
+      b[7] !== 0xf7 || b[5] >= NPARAM || b[6] > PARAMS[b[5]].max) return null;
+  return [b[5], b[6]];
+}
+
+// a program change (Cn, bank x 64 + program), as the FM-1 sends one when another program plays: [bank, program], or
+// null
+export function programChangeIn(b) {
+  return b.length === 2 && (b[0] & 0xf0) === 0xc0 && b[1] < 128 ? [b[1] >> 6, b[1] & 63] : null;
+}
+
 // every DATA DUMP in a .syx file's bytes, in order
 export function dumpsIn(bytes) {
   const out = [];

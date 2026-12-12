@@ -214,6 +214,21 @@ static int beam_lights(uint32_t now)
     return 0;
 }
 
+/* the panel's changes to the editor page (dw_app_tx): SysEx, and a program change, over USB while a computer reads */
+static void tell_computer(void)
+{
+    uint8_t m[DW_SYSEX_DUMP];
+    int i, r;
+    for (i = 0; i < 8 && !no_rom && plat_sysex_room() >= DW_SYSEX_DUMP; i++) {
+        if ((r = dw_app_tx(&dw, m)) <= 0)
+            break;
+        if (m[0] == 0xF0)
+            plat_sysex_send(m, (uint32_t)r);
+        else
+            plat_midi_send(0x0Cu | (uint32_t)m[0] << 8 | (uint32_t)m[1] << 16, TO_USB);
+    }
+}
+
 static uint32_t keys_held, btn_held;
 static int8_t velocity_curve = 99;
 
@@ -242,14 +257,15 @@ static void input(void)
     for (k = 0; k < NE; k++)
         if ((e = plat_enc((int)k)) != 0)
             dw_app_enc(&dw, (int)k, e);
-    if (midi_program >= 0) {
+    if (midi_program >= 0) {                 /* (its channel checked in the render) */
         int32_t p = midi_program;
         midi_program = -1;
-        dw_app_load_program(&dw, p >> 6, p & 63);
+        dw_app_midi(&dw, (uint8_t)(0xC0 | (dw.set.midi_ch ? dw.set.midi_ch - 1 : 0)), (uint8_t)p, 0);
     }
     keys_held = keys;
     btn_held = btn;
     dw_app_time(&dw, plat_ms());
+    tell_computer();
     if (!beam_lights(plat_ms())) {
         plat_glow(1);
         plat_leds((uint32_t)dw_app_lit_buttons(&dw), keys);

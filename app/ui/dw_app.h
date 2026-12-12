@@ -82,6 +82,8 @@ typedef struct {
     int8_t key_note[NKEY];
     int dirty;                 /* the screen needs a redraw */
     int factory_banks;
+    uint8_t told[DW_NPARAM];   /* the values the computer was last told or told us (dw_app_tx) */
+    int told_prog;             /* and the program: bank x 64 + program */
     arp_t arp;
     seq_t seq;
     chord_t chord;
@@ -103,6 +105,12 @@ void dw_app_midi_audio(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);
 /* a DW-8000 SysEx frame (p: the bytes between F0 and F7). Returns the reply's length written to out (F0 .. F7, at most
  * DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is not the DW-8000's or not on its channel */
 int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
+/* the panel's changes for the computer (the editor page follows them), from the main loop while it reads: the next
+ * message due into out (at most DW_SYSEX_DUMP bytes), its length, 0 none. A PARAMETER CHANGE (F0 42 3n 03 41 offset
+ * value F7) for a value changed; a DATA DUMP when several changed at once (COMPARE, a restore); a program change
+ * (2 bytes: Cn, bank x 64 + program) when another program plays, after which the page asks for its dump. What the
+ * computer sent is not told back */
+int dw_app_tx(dw_app_t *a, uint8_t *out);
 void dw_app_audio(dw_app_t *a, float *out, float *right, uint32_t n);  /* the audio thread: the queue, then render
                                                                         * (right 0: mono into out) */
 void dw_app_say(dw_app_t *a, const char *l1, const char *l2);
