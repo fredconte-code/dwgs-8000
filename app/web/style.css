@@ -84,7 +84,7 @@ main { margin: 0 16px; background: #16171a; border: 1px solid #2c2e33; border-ra
 .key.lit-green[aria-pressed="true"]::before { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .key.small { min-width: 40px; padding: 6px 10px; font-size: 16px; }
 .key.small::before, .key.wide::before { display: none; }
-.key.wide { padding: 10px 22px; font-size: 14px; }
+.key.wide { padding: 10px 22px; font-size: 14px; letter-spacing: 0.04em; }
 .key:disabled { opacity: 0.4; cursor: default; }
 select {
   background: var(--well); border: 1px solid var(--edge); border-radius: 5px; padding: 8px 10px;
