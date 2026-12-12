@@ -8,6 +8,7 @@
  * ENV     both envelopes large, with their seven settings
  * GLOBAL  master tune, MIDI channel, velocity curve, key assign
  * ARP     the arpeggiator: mode, range, tempo (or MIDI clock's), division, gate, latch
+ * SEQ     the Euclidean sequencer: four tracks as rows of steps with the playhead, and the clock row
  *
  * ui_prepare computes the curves once a frame; ui_draw then draws any band of rows. */
 #include "ui.h"
@@ -78,6 +79,13 @@ static void cat(char *d, const char *s)
         d++;
     while ((*d++ = *s++) != 0)
         ;
+}
+
+static void cat_int(char *d, int v)
+{
+    char t[12];
+    int_text(v, t);
+    cat(d, t);
 }
 
 static void fixed_text(float v, int decimals, char *o)   /* v >= 0 with 1 or 2 decimals */
@@ -743,7 +751,7 @@ static void arp_value(const dw_app_t *a, int field, char *t)
         cat(t, c->range == 1 ? " OCTAVE" : " OCTAVES");
         break;
     case ARPF_TEMPO:
-        if (a->arp.ext) {
+        if (a->seq.ext) {                      /* (the sequencer tracks MIDI clock, running or not) */
             dw_strcpy(t, "MIDI CLOCK", 24);
         } else {
             int_text(c->bpm, t);
@@ -788,6 +796,83 @@ static void page_arp(const dw_app_t *a)
     }
 }
 
+static void note_text(int n, char *t)       /* C4 = 60 */
+{
+    static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    dw_strcpy(t, NAME[n % 12], 4);
+    cat_int(t, n / 12 - 1);
+}
+
+static void seq_track_row(const dw_app_t *a, int i, int y)
+{
+    static const char *const LABEL[SEQ_TRACKS] = {"A", "B", "C", "D"};
+    const seq_track_t *k = &a->set.seq.t[i];
+    int sel = i == a->seq_sel, s, w = 196 / k->steps, now = -1;
+    char t[24];
+    if (w > 12)
+        w = 12;
+    if (a->seq.running && a->seq.count)
+        now = (int)((a->seq.count - 1u) % k->steps);
+    gfx_rect(4, y, 232, 40, sel ? C_PANEL2 : C_PANEL);
+    if (sel)
+        gfx_rect(4, y, 3, 40, C_BLUE);
+    gfx_text(13, y + 6, LABEL[i], sel ? C_BLUE : C_GREY, 2);
+    int_text(k->steps, t);
+    cat(t, " / ");
+    cat_int(t, k->pulses);
+    cat(t, "   ROT ");
+    cat_int(t, k->rotate);
+    gfx_text(36, y + 6, t, sel ? C_TEXT : C_GREY, 1);
+    note_text(k->note, t);
+    gfx_text_right(228, y + 6, t, k->pulses ? C_ORANGE : C_DIM, 1);
+    for (s = 0; s < k->steps; s++) {
+        int x = 36 + s * w, hit = seq_hit(k, s);
+        uint16_t c = hit ? (s == now ? C_TEXT : C_ORANGE) : (s == now ? C_BLUE : C_GRID);
+        gfx_rect(x, y + 22, w - 1, 12, c);
+        if (!hit && s != now)
+            gfx_rect(x + 1, y + 23, w - 3, 10, sel ? C_PANEL2 : C_PANEL);
+    }
+}
+
+static void page_seq(const dw_app_t *a)
+{
+    static const char *const DIV[ARP_NDIV] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
+    int i, sel = a->seq_sel == SEQ_TRACKS;
+    char t[40];
+    header(a, a->seq_on ? "SEQ  PLAY" : "SEQ  STOP");
+    for (i = 0; i < SEQ_TRACKS; i++)
+        if (gfx_band_hits(20 + i * 44, 40))
+            seq_track_row(a, i, 20 + i * 44);
+    if (gfx_band_hits(196, 20)) {
+        gfx_rect(4, 196, 232, 20, sel ? C_PANEL2 : C_PANEL);
+        if (sel)
+            gfx_rect(4, 196, 3, 20, C_BLUE);
+        if (a->seq.ext) {
+            dw_strcpy(t, "MIDI CLOCK", sizeof t);
+        } else {
+            int_text(a->set.arp.bpm, t);
+            cat(t, " BPM");
+        }
+        cat(t, "   ");
+        cat(t, DIV[a->set.seq.div]);
+        cat(t, "   GATE ");
+        cat_int(t, a->set.seq.gate);
+        cat(t, "%");
+        gfx_text(14, 203, t, sel ? C_TEXT : C_GREY, 1);
+    }
+    if (gfx_band_hits(220, 20)) {
+        if (a->msg_until) {
+            dw_strcpy(t, a->msg[0], sizeof t);
+            cat(t, " ");
+            cat(t, a->msg[1]);
+            gfx_text(10, 226, t, C_BLUE, 1);
+        } else {
+            gfx_text(10, 226, sel ? "K1 TEMPO  K2 DIVISION  K3 GATE" : "K1 STEPS K2 PULSES K3 ROT K4 NOTE", C_DIM,
+                     1);
+        }
+    }
+}
+
 void ui_draw(const dw_app_t *a, uint16_t *px, int y0, int h)
 {
     int i;
@@ -799,6 +884,7 @@ void ui_draw(const dw_app_t *a, uint16_t *px, int y0, int h)
     case PAGE_ENV: page_env(a); break;
     case PAGE_GLOBAL: page_global(a); break;
     case PAGE_ARP: page_arp(a); break;
+    case PAGE_SEQ: page_seq(a); break;
     default: page_main(a); break;
     }
 }

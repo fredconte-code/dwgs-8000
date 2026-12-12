@@ -52,4 +52,5 @@ void arp_run(arp_t *r, uint32_t samples);       /* the time passed: the steps du
 void arp_clock(arp_t *r);                       /* MIDI timing clock (24 a beat) */
 void arp_start(arp_t *r);                       /* MIDI start / continue: the pattern from its first step */
 void arp_stop(arp_t *r);                        /* MIDI stop: the note playing stops */
+void arp_free(arp_t *r);                        /* the clock it followed stopped: its own tempo again, at once */
 int arp_steps_per_beat(int div);

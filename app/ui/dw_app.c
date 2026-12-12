@@ -6,7 +6,7 @@
 
 #include "dw_data.h"
 
-#define SETTINGS_MAGIC 0x44575332u     /* "DWS2": with the arpeggiator's settings */
+#define SETTINGS_MAGIC 0x44575333u     /* "DWS3": with the arpeggiator's and the sequencer's settings */
 #define BANK_MAGIC 0x44574231u         /* "DWB1" */
 #define HALF (DW_PROGRAMS / 2)
 #define WRITE_WINDOW_MS 3000u
@@ -46,6 +46,27 @@ static void arp_emit(void *ctx, int note, int velocity)
         dw_synth_note_off(s, note);
 }
 
+static void seq_emit(void *ctx, int note, int velocity) { arp_emit(((dw_app_t *)ctx)->synth, note, velocity); }
+
+static void seq_tick(void *ctx) { arp_clock(&((dw_app_t *)ctx)->arp); }   /* the arpeggiator in time with it */
+
+static void seq_cfg(seq_t *s, int field, int v)   /* field: track x NSEQF + SEQF_*, or the clock row's */
+{
+    if (field < SEQ_TRACKS * NSEQF) {
+        seq_track_t *t = &s->cfg.t[field / NSEQF];
+        switch (field % NSEQF) {
+        case SEQF_STEPS: t->steps = (uint8_t)v; break;
+        case SEQF_PULSES: t->pulses = (uint8_t)v; break;
+        case SEQF_ROTATE: t->rotate = (uint8_t)v; break;
+        default: t->note = (uint8_t)v; break;
+        }
+    } else if (field == SEQ_TRACKS * NSEQF + SEQC_DIV) {
+        s->cfg.div = (uint8_t)v;
+    } else {
+        s->cfg.gate = (uint8_t)v;
+    }
+}
+
 static void note_route(dw_app_t *a, int note, int velocity)   /* velocity 0: off */
 {
     if (a->arp.on)
@@ -69,10 +90,10 @@ static void arp_cfg(arp_t *r, int field, int v)
 void dw_app_midi_audio(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
 {
     switch (st >= 0xF0 ? st : st & 0xF0) {
-    case 0xF8: arp_clock(&a->arp); return;
+    case 0xF8: arp_clock(&a->arp); seq_clock(&a->seq); return;
     case 0xFA:
-    case 0xFB: arp_start(&a->arp); return;
-    case 0xFC: arp_stop(&a->arp); return;
+    case 0xFB: arp_start(&a->arp); seq_start(&a->seq); return;
+    case 0xFC: arp_stop(&a->arp); seq_stop(&a->seq); return;
     case 0x90: note_route(a, d1, d2); return;
     case 0x80: note_route(a, d1, 0); return;
     case 0xB0:
@@ -100,13 +121,20 @@ void dw_app_audio(dw_app_t *a, float *out, uint32_t n)
         case CMD_MIDI: dw_app_midi_audio(a, c.a, c.b, c.c); break;
         case CMD_TUNE: s->tune = c.a; break;
         case CMD_ALL_OFF: arp_clear(&a->arp); dw_synth_all_off(s); break;
-        case CMD_PANIC: arp_clear(&a->arp); dw_synth_panic(s); break;
+        case CMD_PANIC: arp_clear(&a->arp); seq_stop(&a->seq); dw_synth_panic(s); break;
         case CMD_HOLD: dw_synth_midi(s, 0xB0, 64, c.a ? 127 : 0); break;
         case CMD_ARP_ON: arp_set_on(&a->arp, c.a); break;
         case CMD_ARP_CFG: arp_cfg(&a->arp, c.a, c.b); break;
+        case CMD_SEQ_ON:
+            seq_set_running(&a->seq, c.a);
+            if (!c.a && !a->seq.ext && a->arp.ext)   /* the arpeggiator followed the sequencer: its own tempo */
+                arp_free(&a->arp);
+            break;
+        case CMD_SEQ_CFG: seq_cfg(&a->seq, c.a, c.b); break;
         default: break;
         }
     }
+    seq_run(&a->seq, n, a->arp.cfg.bpm);
     arp_run(&a->arp, n);
     dw_synth_render(s, out, n);
 }
@@ -154,6 +182,7 @@ static void settings_defaults(dw_settings_t *s)
     memset(s, 0, sizeof *s);
     s->magic = SETTINGS_MAGIC;
     arp_defaults(&s->arp);
+    seq_defaults(&s->seq);
 }
 
 static void settings_load(dw_app_t *a)
@@ -161,7 +190,8 @@ static void settings_load(dw_app_t *a)
     dw_settings_t *s = &a->set;
     if (!a->store.load || a->store.load(STORE_SETTINGS, s, sizeof *s) != (int)sizeof *s || s->magic != SETTINGS_MAGIC
         || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank > 1
-        || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp))
+        || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp)
+        || !seq_cfg_valid(&s->seq))
         settings_defaults(s);
 }
 
@@ -306,6 +336,58 @@ static void arp_change(dw_app_t *a, int delta)
     push(a, CMD_ARP_CFG, a->arp_sel, v, 0);
 }
 
+/* the sequencer: running with the SEQ page; its pattern edited by row (a track, or the clock) and knob */
+static void seq_switch(dw_app_t *a, int on)
+{
+    a->seq_on = on;
+    push(a, CMD_SEQ_ON, on, 0, 0);
+    dw_app_say(a, "SEQ", on ? "PLAY" : "STOP");
+}
+
+static void seq_push_track(dw_app_t *a, int track)
+{
+    const seq_track_t *t = &a->set.seq.t[track];
+    push(a, CMD_SEQ_CFG, track * NSEQF + SEQF_STEPS, t->steps, 0);
+    push(a, CMD_SEQ_CFG, track * NSEQF + SEQF_PULSES, t->pulses, 0);
+    push(a, CMD_SEQ_CFG, track * NSEQF + SEQF_ROTATE, t->rotate, 0);
+    push(a, CMD_SEQ_CFG, track * NSEQF + SEQF_NOTE, t->note, 0);
+}
+
+static void seq_change(dw_app_t *a, int field, int delta)   /* field: SEQF_* on a track's row, SEQC_* on the clock's */
+{
+    seq_cfg_t *c = &a->set.seq;
+    if (a->seq_sel < SEQ_TRACKS) {
+        seq_track_t *t = &c->t[a->seq_sel];
+        switch (field) {
+        case SEQF_STEPS:
+            t->steps = (uint8_t)clampi(t->steps + delta, 1, SEQ_STEPS_MAX);
+            t->pulses = (uint8_t)clampi(t->pulses, 0, t->steps);
+            t->rotate = (uint8_t)clampi(t->rotate, 0, t->steps - 1);
+            break;
+        case SEQF_PULSES: t->pulses = (uint8_t)clampi(t->pulses + delta, 0, t->steps); break;
+        case SEQF_ROTATE: t->rotate = (uint8_t)((t->rotate + delta % t->steps + t->steps) % t->steps); break;
+        default: t->note = (uint8_t)clampi(t->note + delta, 0, 127); break;
+        }
+        seq_push_track(a, a->seq_sel);
+        return;
+    }
+    switch (field) {
+    case SEQC_TEMPO:
+        a->set.arp.bpm = (uint8_t)clampi(a->set.arp.bpm + delta, ARP_BPM_MIN, ARP_BPM_MAX);
+        push(a, CMD_ARP_CFG, ARPF_TEMPO, a->set.arp.bpm, 0);
+        break;
+    case SEQC_DIV:
+        c->div = (uint8_t)clampi(c->div + delta, 0, ARP_NDIV - 1);
+        push(a, CMD_SEQ_CFG, SEQ_TRACKS * NSEQF + SEQC_DIV, c->div, 0);
+        break;
+    case SEQC_GATE:
+        c->gate = (uint8_t)clampi(c->gate + 5 * delta, ARP_GATE_MIN, ARP_GATE_MAX);
+        push(a, CMD_SEQ_CFG, SEQ_TRACKS * NSEQF + SEQC_GATE, c->gate, 0);
+        break;
+    default: break;
+    }
+}
+
 void dw_app_enc(dw_app_t *a, int enc, int delta)
 {
     if (!delta)
@@ -323,6 +405,8 @@ void dw_app_enc(dw_app_t *a, int enc, int delta)
             a->global_sel = g < 0 ? 0 : g >= NGLOBAL ? NGLOBAL - 1 : g;
         } else if (a->page == PAGE_ARP) {
             a->arp_sel = clampi(a->arp_sel + delta, 0, NARPF - 1);
+        } else if (a->page == PAGE_SEQ) {
+            a->seq_sel = clampi(a->seq_sel + delta, 0, SEQ_ROWS - 1);
         } else {
             int panel = DW_PARAM[a->param].panel ? DW_PARAM[a->param].panel : 11, i;
             for (i = 0; i < (delta > 0 ? delta : -delta); i++)
@@ -335,11 +419,15 @@ void dw_app_enc(dw_app_t *a, int enc, int delta)
             global_change(a, delta);
         else if (a->page == PAGE_ARP)
             arp_change(a, delta);
+        else if (a->page == PAGE_SEQ)
+            seq_change(a, a->seq_sel < SEQ_TRACKS ? SEQF_PULSES : SEQC_TEMPO, delta);
         else
             dw_app_set_param(a, a->param, a->edit.p[a->param] + delta);
         break;
     default:
-        if (enc >= ENC_K1 && enc <= ENC_K4) {
+        if (enc >= ENC_K1 && enc <= ENC_K4 && a->page == PAGE_SEQ) {
+            seq_change(a, enc - ENC_K1, delta);
+        } else if (enc >= ENC_K1 && enc <= ENC_K4) {
             int p = KNOB_PARAM[enc - ENC_K1];
             dw_app_select_param(a, p);
             dw_app_set_param(a, p, a->edit.p[p] + delta);
@@ -381,7 +469,7 @@ void dw_app_button(dw_app_t *a, int btn, int down)
         dw_app_load_program(a, a->bank_sel ^ 1, a->prog);
         break;
     case BTN_SAVE:
-        if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP) {
+        if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP || a->page == PAGE_SEQ) {
             int ok = settings_save(a) == 0;
             dw_app_say(a, ok ? "SETTINGS" : "SAVE", ok ? "SAVED" : "FAILED");
         } else if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {
@@ -410,7 +498,18 @@ void dw_app_button(dw_app_t *a, int btn, int down)
             a->page = PAGE_ARP;
         }
         break;
-    case BTN_SEQ:
+    case BTN_SEQ:                                  /* as ARP: running with its page; on its page, stopped */
+        if (!a->seq_on) {
+            seq_switch(a, 1);
+            a->page = PAGE_SEQ;
+        } else if (a->page == PAGE_SEQ) {
+            seq_switch(a, 0);
+            a->page = PAGE_MAIN;
+        } else {
+            a->page = PAGE_SEQ;
+        }
+        break;
+    case BTN_REC:
         if (!a->edited && !a->comparing) {
             dw_app_say(a, "COMPARE", "NOT EDITED");
         } else {
@@ -586,6 +685,8 @@ int dw_app_lit_buttons(const dw_app_t *a)
     if (a->edited && (!a->write_armed || (a->now / 150u) & 1u))
         b |= 1 << BTN_SAVE;
     if (a->comparing)
+        b |= 1 << BTN_REC;
+    if (a->seq_on)
         b |= 1 << BTN_SEQ;
     if (a->hold)
         b |= 1 << BTN_PLAY;
@@ -607,6 +708,8 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
     settings_load(a);
     arp_init(&a->arp, arp_emit, synth);
     a->arp.cfg = a->set.arp;
+    seq_init(&a->seq, seq_emit, seq_tick, a);
+    a->seq.cfg = a->set.seq;
     for (b = 0; b < 2; b++) {
         bank_defaults(a, b);
         for (h = 0; h < 2; h++)

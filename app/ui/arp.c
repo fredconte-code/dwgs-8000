@@ -247,3 +247,11 @@ void arp_start(arp_t *r)
 }
 
 void arp_stop(arp_t *r) { silence(r); }
+
+void arp_free(arp_t *r)
+{
+    r->ext = 0;
+    r->clock_period = 0;
+    r->since_clock = ARP_EXT_TIMEOUT;
+    r->restart = r->n > 0;
+}

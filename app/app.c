@@ -305,7 +305,7 @@ void app_frame(void)
         return;
     }
     input();
-    if (dw_synth_voices_on(&synth) && now - last_live >= 33u)   /* the live meters, 30 times a second */
+    if ((dw_synth_voices_on(&synth) || dw.seq_on) && now - last_live >= 33u)   /* live meters, playhead: 30/s */
         dw.dirty = 1;
     if (dw.dirty) {
         last_live = now;

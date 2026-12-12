@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "arp.h"
+#include "seq.h"
 #include "dw_engine.h"
 
 /* the FM-1's controls (fm1-base plat.h order) */
@@ -15,9 +16,13 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 #define NKEY 27                /* F3 .. G5 */
 #define KEY_BASE_NOTE 53
 
-enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, NPAGE };
+enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, NPAGE };
 enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, NGLOBAL };
 enum { ARPF_MODE, ARPF_RANGE, ARPF_TEMPO, ARPF_DIV, ARPF_GATE, ARPF_LATCH, NARPF };   /* the ARP page's rows */
+/* the SEQ page: a row a track, then the clock row; a track's fields (K1..K4), the clock row's (K1..K3) */
+enum { SEQF_STEPS, SEQF_PULSES, SEQF_ROTATE, SEQF_NOTE, NSEQF };
+enum { SEQC_TEMPO, SEQC_DIV, SEQC_GATE };
+#define SEQ_ROWS (SEQ_TRACKS + 1)
 
 /* the store's objects: each bank in two halves (an object holds 3840 bytes), then the settings */
 enum { STORE_BANK_A0, STORE_BANK_A1, STORE_BANK_B0, STORE_BANK_B1, STORE_SETTINGS, NSTORE };
@@ -34,12 +39,13 @@ typedef struct {
     int8_t velocity;           /* the keys' velocity curve, -5..+5 */
     uint8_t bank, prog;        /* the last program played */
     int8_t octave;
-    arp_cfg_t arp;             /* the arpeggiator's settings (it starts off) */
+    arp_cfg_t arp;             /* the arpeggiator's settings (it starts off); its bpm is the instrument's tempo */
+    seq_cfg_t seq;             /* the sequencer's pattern (it starts stopped) */
     uint8_t rsv[3];
 } dw_settings_t;
 
 enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
-       CMD_ARP_CFG };
+       CMD_ARP_CFG, CMD_SEQ_ON, CMD_SEQ_CFG };
 typedef struct {
     uint8_t type, a, b, c;
 } dw_cmd_t;
@@ -54,8 +60,8 @@ typedef struct {
     dw_settings_t set;
     int bank_sel, prog;        /* 0/1, 0..63 */
     int param;                 /* the selected parameter (index) */
-    int page, global_sel, arp_sel;
-    int arp_on;                /* the UI's view; the arpeggiator itself (arp) is the audio thread's */
+    int page, global_sel, arp_sel, seq_sel;
+    int arp_on, seq_on;        /* the UI's view; the arpeggiator and the sequencer themselves are the audio thread's */
     int edited, comparing, hold;
     uint32_t write_armed;      /* SAVE pressed once: the time; 0 none */
     uint32_t now;              /* ms */
@@ -67,6 +73,7 @@ typedef struct {
     int dirty;                 /* the screen needs a redraw */
     int factory_banks;
     arp_t arp;
+    seq_t seq;
     /* audio-thread queue */
     dw_cmd_t q[DW_CMDQ];
     volatile uint32_t q_head, q_tail;

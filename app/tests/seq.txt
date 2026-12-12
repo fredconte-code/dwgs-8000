@@ -1,0 +1,44 @@
+# The Euclidean sequencer (ui/seq.c) through the instrument: build/sim tests/seq.txt OUT_DIR
+wait 100
+expect seq_on 0
+# SEQ: running, with its page; the default pattern plays
+press SEQ
+expect seq_on 1
+expect page 5
+wav seq.wav
+wait 2000
+wavstop
+expect peak_db_min -40
+shot seq.png 2
+# 2 s of sixteenths at 120 BPM: 16 steps
+expect seq_steps 17
+# K1..K4 edit the selected track (A): steps down to 8, pulses up to 5, then back
+turn K1 -8
+turn K2 1
+shot seq-edit.png 2
+turn K1 8
+turn K2 -1
+# the clock row: K1 the tempo (shared with the arpeggiator), K3 the gate
+turn SELECT 4
+turn K1 30
+shot seq-clock.png 2
+turn K1 -30
+# away from its page SEQ shows it again; on its page it stops
+press HOME
+press SEQ
+expect page 5
+expect seq_on 1
+press SEQ
+expect seq_on 0
+expect page 0
+# with the arpeggiator: both on one clock
+press SEQ
+press ARP
+key 7 100
+wait 1000
+expect arp_ext 1
+key 7 0
+press ARP
+press SEQ
+press SEQ
+expect seq_on 0

@@ -50,7 +50,8 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | ENV | Both envelopes; ENV again switches between the VCF and the VCA envelope |
 | LFO, FX | Step through the MG and the delay parameters |
 | SAVE | WRITE: press twice within 3 s to store the edit in the current slot. On the GLOBAL page it saves the settings |
-| SEQ | COMPARE: the stored program against the edit |
+| SEQ | The Euclidean sequencer: running, with its page. Four tracks (A-D), each PULSES notes spread evenly over STEPS (1-32), turned by ROTATE, on a note of its own; each loops its own length. SELECT picks a track or the clock row; K1-K4 set the track's steps, pulses, rotation and note (ALGO: pulses), or on the clock row the tempo (shared with the arpeggiator, which then plays in time with it), division and gate. SEQ again on its page stops it; SAVE there keeps the pattern. Follows MIDI clock, start and stop (`ui/seq.c`) |
+| REC | COMPARE: the stored program against the edit |
 | ARP | The arpeggiator: on, with its page (mode UP, DOWN, UP-DOWN, ORDER, RANDOM; range 1-4 octaves; tempo 40-240 BPM, or MIDI clock when it comes; division 1/4 to 1/32 with triplets; gate; latch). ARP again on its page turns it off; SAVE there keeps its settings. Keys and MIDI notes play it (`ui/arp.c`) |
 | PLAY | Hold |
 | GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2) |
@@ -63,11 +64,11 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | Path | What |
 |---|---|
 | `engine/` | The voice engine (C99, no platform calls, no libm): `dw_core.c` (envelopes, CV laws, pitch, VCF), `dw_synth.c` (voices, MG, delay, resampler), `dw_params.c`, `dw_math.h`; the own ROM, generated: `dw_waves.c`, `dw_tables.c` |
-| `ui/` | The instrument (`dw_app.c`: banks, WRITE, COMPARE, controls, the queue to the audio thread) the screens (`ui.c`, drawn band by band by `gfx.c`), the boot screen (`splash.c`: the logotype drawn from straight-line vectors over the sixteen DWGS waves), the power-on beam (`beam.c`), the arpeggiator (`arp.c`) and the ROM loader (`romload.c`: the player's ROMs into the flash) |
+| `ui/` | The instrument (`dw_app.c`: banks, WRITE, COMPARE, controls, the queue to the audio thread) the screens (`ui.c`, drawn band by band by `gfx.c`), the boot screen (`splash.c`: the logotype drawn from straight-line vectors over the sixteen DWGS waves), the power-on beam (`beam.c`), the arpeggiator (`arp.c`), the Euclidean sequencer (`seq.c`) and the ROM loader (`romload.c`: the player's ROMs into the flash) |
 | `web/` | The ROM loader's frames (`romsysex.mjs`), shared by the page and the tests |
 | `app.c`, `app.h`, `fm1.toml`, `words.tsv` | The fm1-base app around them |
 | `host/` | Host tools: the simulator (`sim.c`) and a renderer (`render.c`) |
-| `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `romload.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
+| `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `romload.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
 | `tools/gen_waves.py`, `tools/gen_tables.py` | Write the own ROM's waves and tables as C (`engine/dw_waves.c`, `engine/dw_tables.c`) |
 | `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |
 | `tools/tape_bank.py` | Decodes a DW-8000 tape dump (WAV) into its 64 programs, as JSON (`web/tape.mjs` is its port) |
