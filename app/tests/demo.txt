@@ -1,0 +1,408 @@
+wait 300
+turn PRESET 0
+wait 200
+wav 11-brass.wav
+key 7 100
+key 11 100
+key 14 100
+wait 900
+key 7 0
+key 11 0
+key 14 0
+wait 150
+key 2 100
+key 6 100
+key 9 100
+wait 900
+key 2 0
+key 6 0
+key 9 0
+wait 150
+key 4 100
+key 7 100
+key 11 100
+wait 1400
+key 4 0
+key 7 0
+key 11 0
+wait 700
+wavstop
+turn PRESET 1
+wait 200
+wav 12-bells.wav
+key 19 100
+wait 272
+key 19 0
+wait 48
+key 14 100
+wait 272
+key 14 0
+wait 48
+key 16 100
+wait 272
+key 16 0
+wait 48
+key 11 100
+wait 272
+key 11 0
+wait 48
+key 14 100
+wait 272
+key 14 0
+wait 48
+key 7 100
+wait 272
+key 7 0
+wait 48
+wait 1500
+wait 700
+wavstop
+turn PRESET 1
+wait 200
+wav 13-organ.wav
+key 7 100
+key 11 100
+key 14 100
+key 19 100
+wait 1200
+key 7 0
+key 11 0
+key 14 0
+key 19 0
+key 5 100
+key 9 100
+key 12 100
+key 17 100
+wait 1200
+key 5 0
+key 9 0
+key 12 0
+key 17 0
+wait 700
+wavstop
+turn PRESET 1
+wait 200
+wav 14-epiano.wav
+key 7 100
+key 11 100
+key 14 100
+wait 700
+key 7 0
+key 11 0
+key 14 0
+key 2 100
+key 9 100
+key 12 100
+wait 700
+key 2 0
+key 9 0
+key 12 0
+key 4 100
+key 7 100
+key 11 100
+key 14 100
+wait 1400
+key 4 0
+key 7 0
+key 11 0
+key 14 0
+wait 800
+wait 700
+wavstop
+turn PRESET 1
+wait 200
+wav 15-strings.wav
+key 0 100
+key 7 100
+key 11 100
+key 14 100
+wait 2200
+key 0 0
+key 7 0
+key 11 0
+key 14 0
+wait 1200
+wait 700
+wavstop
+turn PRESET 4
+wait 200
+wav 21-piano.wav
+key 7 100
+wait 221
+key 7 0
+wait 39
+key 11 100
+wait 221
+key 11 0
+wait 39
+key 14 100
+wait 221
+key 14 0
+wait 39
+key 19 100
+wait 221
+key 19 0
+wait 39
+key 14 100
+wait 221
+key 14 0
+wait 39
+key 11 100
+wait 221
+key 11 0
+wait 39
+key 7 100
+wait 221
+key 7 0
+wait 39
+wait 1000
+wait 700
+wavstop
+turn PRESET -8
+wait 200
+wav sweep-cutoff-resonance.wav
+key 0 100
+key 7 100
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K1 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K2 1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+turn K1 -1
+wait 60
+key 0 0
+key 7 0
+wait 900
+wavstop
+turn PRESET 4
+wait 100
+key 7 100
+key 11 100
+wait 400
+shot screen-main-program.png 2
+wait 1600
+turn SELECT 0
+turn K1 0
+press HOME
+turn K1 1
+turn K1 -1
+wait 50
+shot screen-main-vcf.png 2
+press ENV
+wait 50
+shot screen-envelopes.png 2
+press HOME
+turn K1 1
+turn K1 -1
+turn SELECT -12
+wait 50
+shot screen-main-dwgs.png 2
+press EDIT
+wait 50
+shot screen-grid.png 2
+press HOME
+press LFO
+press LFO
+wait 50
+shot screen-main-mg.png 2
+press FX
+wait 50
+shot screen-main-delay.png 2
+press ENV
+press ENV
+wait 50
+shot screen-envelopes-vca.png 2
+press GLO
+wait 50
+shot screen-global.png 2
+press HOME
+turn K1 3
+press SAVE
+wait 50
+shot screen-write.png 2
+key 7 0
+key 11 0
+wait 100

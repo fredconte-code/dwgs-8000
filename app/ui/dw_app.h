@@ -1,0 +1,86 @@
+/* Copyright (c) 2026 Conte Audio Lab */
+/* The instrument around the engine: two banks of 64 programs, the edit buffer with WRITE and COMPARE, the panel's
+ * controls, global settings, and a command queue from the UI thread to the audio thread. Portable: the FM-1 app
+ * (app/app.c) and the host simulator (host/sim.c) give it the controls, the clock and a store. */
+#pragma once
+#include <stdint.h>
+
+#include "dw_engine.h"
+
+/* the FM-1's controls (fm1-base plat.h order) */
+enum { BTN_FX, BTN_SEL, BTN_ENV, BTN_LFO, BTN_EDIT, BTN_GLO, BTN_HOME, BTN_SAVE, BTN_ARP, BTN_SEQ, BTN_PLAY, BTN_REC,
+       BTN_OCTDN, BTN_OCTUP, NBTN };
+enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
+#define NKEY 27                /* F3 .. G5 */
+#define KEY_BASE_NOTE 53
+
+enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, NPAGE };
+enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, NGLOBAL };
+
+/* the store's objects: each bank in two halves (an object holds 3840 bytes), then the settings */
+enum { STORE_BANK_A0, STORE_BANK_A1, STORE_BANK_B0, STORE_BANK_B1, STORE_SETTINGS, NSTORE };
+
+typedef struct {
+    int (*load)(int obj, void *dst, uint32_t max);         /* bytes loaded, < 0 none */
+    int (*save)(int obj, const void *src, uint32_t len);   /* 0 ok */
+} dw_store_t;
+
+typedef struct {
+    uint32_t magic;
+    int8_t tune;               /* -31..+31: OS master tune - 31 */
+    uint8_t midi_ch;           /* 0 omni, 1..16 */
+    int8_t velocity;           /* the keys' velocity curve, -5..+5 */
+    uint8_t bank, prog;        /* the last program played */
+    int8_t octave;
+    uint8_t rsv[2];
+} dw_settings_t;
+
+enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD };
+typedef struct {
+    uint8_t type, a, b, c;
+} dw_cmd_t;
+#define DW_CMDQ 512u
+
+typedef struct {
+    dw_synth_t *synth;
+    dw_store_t store;
+    dw_program_t bank[2][DW_PROGRAMS];
+    dw_program_t edit;         /* what plays: the program as loaded, then edited */
+    dw_program_t stored;       /* the slot's program, for COMPARE */
+    dw_settings_t set;
+    int bank_sel, prog;        /* 0/1, 0..63 */
+    int param;                 /* the selected parameter (index) */
+    int page, global_sel;
+    int edited, comparing, hold;
+    uint32_t write_armed;      /* SAVE pressed once: the time; 0 none */
+    uint32_t now;              /* ms */
+    char msg[2][24];
+    uint32_t msg_until;
+    uint32_t prog_shown_until; /* the program's name over the parameter's, for a moment after a change */
+    uint32_t keys;             /* held */
+    int8_t key_note[NKEY];
+    int dirty;                 /* the screen needs a redraw */
+    int factory_banks;
+    /* audio-thread queue */
+    dw_cmd_t q[DW_CMDQ];
+    volatile uint32_t q_head, q_tail;
+} dw_app_t;
+
+void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store);
+void dw_app_time(dw_app_t *a, uint32_t ms);
+void dw_app_enc(dw_app_t *a, int enc, int delta);
+void dw_app_button(dw_app_t *a, int btn, int down);
+void dw_app_key(dw_app_t *a, int key, int down, int velocity);
+void dw_app_midi(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);   /* MIDI in (any thread that owns the UI) */
+#define DW_SYSEX_DUMP 57u      /* F0 42 3n 03 40, 51 bytes, F7 */
+/* a DW-8000 SysEx frame (p: the bytes between F0 and F7). Returns the reply's length written to out (F0 .. F7, at most
+ * DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is not the DW-8000's or not on its channel */
+int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
+void dw_app_audio(dw_app_t *a, float *out, uint32_t n);                 /* the audio thread: the queue, then render */
+void dw_app_say(dw_app_t *a, const char *l1, const char *l2);
+void dw_app_select_param(dw_app_t *a, int param);
+void dw_app_set_param(dw_app_t *a, int param, int value);
+void dw_app_load_program(dw_app_t *a, int bank, int prog);
+int dw_app_value(const dw_app_t *a, int param);                          /* as it plays (COMPARE shows the stored) */
+int dw_app_lit_buttons(const dw_app_t *a);                               /* the buttons to light, bit BTN_* */
+int dw_program_number(int index);                                        /* 0..63 -> 11..88 */

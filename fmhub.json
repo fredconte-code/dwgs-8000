@@ -1,0 +1,11 @@
+{
+  "what": "An eight-voice DWGS synthesizer after the Korg DW-8000, played from the ROMs of your own DW-8000: the OS's envelopes and pitch maths, a model of its filter, the digital delay and the panel's numbers. Its page loads your ROMs, presets and tape dumps.",
+  "author": "Conte Audio Lab",
+  "kinds": [
+    "synth"
+  ],
+  "editor": "https://fredconte-code.github.io/dwgs-8000/",
+  "image": "docs/card.png",
+  "color": "#2FA3EE",
+  "sounds": "none"
+}

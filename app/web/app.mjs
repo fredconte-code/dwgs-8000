@@ -1,0 +1,565 @@
+// Copyright (c) 2026 Conte Audio Lab
+// DWGS-8000's page: the editor (the DW-8000's SysEx: data dumps, parameter changes, write requests), the ROM loader
+// (romsysex.mjs) and the presets, over Web MIDI to the FM-1.
+import * as R from "./romsysex.mjs";
+import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, programNumber } from "./params.mjs";
+import { decodeTape, wavSamples } from "./tape.mjs";
+
+const $ = (id) => document.getElementById(id);
+const CH = 0;                                     // the MIDI channel the page talks on (the FM-1 answers on any: omni)
+const IDX = (group, name) => PARAMS.find((p) => p.group === group && p.name === name).index;
+const ASSIGN = IDX("KEY", "ASSIGN");
+
+const state = {
+  values: PARAMS.map(() => 0),                    // the edit buffer, as the FM-1 last said or the page set it
+  stored: null,                                   // the program as loaded, for COMPARE
+  sel: IDX("VCF", "CUTOFF"),
+  bank: 0, prog: 0, comparing: false,
+  rom: { os: null, chips: [null, null, null, null] },
+};
+
+/* ---------------------------------------------------------------- MIDI --- */
+const midi = { access: null, input: null, output: null, waiters: [] };
+
+function send(bytes) {
+  if (!midi.output) throw new Error("not connected");
+  midi.output.send(bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes));
+}
+
+// resolves with the first incoming message `match` returns a value for, or null after ms
+function expect(match, ms = 2000) {
+  return new Promise((resolve) => {
+    const w = { match, resolve, timer: setTimeout(() => { midi.waiters.splice(midi.waiters.indexOf(w), 1); resolve(null); }, ms) };
+    midi.waiters.push(w);
+  });
+}
+
+function onMessage(e) {
+  const b = e.data;
+  for (const w of [...midi.waiters]) {
+    const v = w.match(b);
+    if (v !== null && v !== undefined) {
+      clearTimeout(w.timer);
+      midi.waiters.splice(midi.waiters.indexOf(w), 1);
+      w.resolve(v);
+    }
+  }
+  const dump = dumpValues(b);
+  if (dump && !state.comparing && !busy) {
+    state.values = dump;
+    if (!state.stored) state.stored = dump.slice();
+    render();
+  }
+}
+
+const PORT = /DWGS|FM-?1/i;
+function pickPorts() {
+  const pick = (ports) => [...ports.values()].find((p) => PORT.test(p.name)) ?? null;
+  const input = pick(midi.access.inputs), output = pick(midi.access.outputs);
+  if (midi.input && midi.input !== input) midi.input.onmidimessage = null;
+  midi.input = input;
+  midi.output = output;
+  if (input) input.onmidimessage = onMessage;
+  return input && output;
+}
+
+async function connect() {
+  if (!navigator.requestMIDIAccess) {
+    link("off", "This browser has no Web MIDI: use Chrome or Edge");
+    return;
+  }
+  try {
+    midi.access = await navigator.requestMIDIAccess({ sysex: true });
+  } catch {
+    link("off", "MIDI access refused");
+    return;
+  }
+  midi.access.onstatechange = () => { if (!pickPorts()) link("off", "FM-1 unplugged"); };
+  await hello();
+}
+
+async function hello() {
+  if (!pickPorts()) {
+    link("off", "No FM-1 found: plug it in over USB");
+    return;
+  }
+  send(sx.deviceId(CH));
+  const id = await expect((b) => (b.length === 5 && b[1] === 0x42 && b[3] === 0x03 ? true : null), 1500);
+  if (!id) {
+    link("warn", `${midi.output.name}: not DWGS-8000`);
+    return;
+  }
+  send(R.statusFrame());
+  const st = await expect((b) => R.parseReply(b), 3000);
+  if (st && st.arg === 0) link("warn", "DWGS-8000 · no ROMs yet: load them on the ROMs page");
+  else link("on", "DWGS-8000 connected");
+  sync();
+}
+
+function link(kind, text) {
+  $("lamp").className = `lamp ${kind === "on" ? "on" : kind === "warn" ? "warn" : ""}`;
+  $("link-text").textContent = text;
+  $("connect").textContent = kind === "off" ? "Connect" : "Reconnect";
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let busy = false;                                 // a load, a backup or a bank send under way
+
+/* ---------------------------------------------------------------- the editor --- */
+function sync() {
+  if (midi.output) send(sx.dumpRequest(CH));
+}
+
+let pending = new Map(), flushing = false;        // parameter changes, sent once a frame
+function setValue(index, v) {
+  const p = PARAMS[index];
+  v = Math.max(0, Math.min(p.max, Math.round(v)));
+  if (state.values[index] === v) return;
+  state.values[index] = v;
+  if (state.comparing) setCompare(false);
+  pending.set(index, v);
+  if (!flushing) {
+    flushing = true;
+    requestAnimationFrame(() => {
+      flushing = false;
+      if (midi.output) for (const [i, val] of pending) send(sx.paramChange(CH, i, val));
+      pending = new Map();
+    });
+  }
+  render();
+}
+
+function select(index) {
+  state.sel = index;
+  render();
+}
+
+function buildChart() {
+  const chart = $("chart");
+  for (const s of SECTIONS) {
+    const sec = document.createElement("div");
+    sec.className = "section";
+    sec.innerHTML = `<h3><b>${s.from}&ndash;${s.to}</b>${s.title}</h3><div class="cells"></div>`;
+    const cells = sec.querySelector(".cells");
+    for (let k = 0; k < 7; k++) {
+      const p = byPanel(s.from + k);
+      const cell = document.createElement("div");
+      if (!p || s.from + k > s.to) {
+        cell.className = "cell blank";
+      } else {
+        cell.className = "cell";
+        cell.dataset.index = p.index;
+        cell.innerHTML = `<span class="n">${p.panel}</span><span class="name">${title(p.name)}</span><span class="v"></span>`;
+        cell.title = `${p.panel} ${p.group} ${p.name}: drag up or down, or scroll`;
+        dragToSet(cell, p.index);
+      }
+      cells.append(cell);
+    }
+    chart.append(sec);
+  }
+}
+
+const title = (s) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace("Eg ", "EG ").replace("Ab ", "AB ")
+  .replace("Mg", "MG").replace("Osc", "OSC").replace("Vcf", "VCF").replace("Vca", "VCA").replace("Kbd", "Kbd");
+
+function dragToSet(el, index) {
+  el.addEventListener("pointerdown", (e) => {
+    select(index);
+    const y0 = e.clientY, v0 = state.values[index], step = Math.max(3, 160 / (PARAMS[index].max + 1));
+    el.setPointerCapture(e.pointerId);
+    const move = (m) => setValue(index, v0 + (y0 - m.clientY) / step);
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  });
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    select(index);
+    setValue(index, state.values[index] + (e.deltaY < 0 ? 1 : -1));
+  }, { passive: false });
+}
+
+/* seven-segment readouts, two digits each, slanted as the panel's: segments on a 12 x 16 cell, 2 thick */
+const hSeg = (x0, x1, y) => [[x0, y], [x0 + 1, y - 1], [x1 - 1, y - 1], [x1, y], [x1 - 1, y + 1], [x0 + 1, y + 1]];
+const vSeg = (x, y0, y1) => [[x, y0], [x + 1, y0 + 1], [x + 1, y1 - 1], [x, y1], [x - 1, y1 - 1], [x - 1, y0 + 1]];
+const SEGS = { a: hSeg(1.4, 10.6, 1), g: hSeg(1.4, 10.6, 8), d: hSeg(1.4, 10.6, 15),
+  f: vSeg(1, 1.4, 7.6), b: vSeg(11, 1.4, 7.6), e: vSeg(1, 8.4, 14.6), c: vSeg(11, 8.4, 14.6) };
+const DIGIT = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg",
+  9: "abcdfg", "-": "g", " ": "" };
+function seg(svg, text) {
+  svg.setAttribute("viewBox", "-1.5 -1.5 30 19");
+  let html = "";
+  [...text.padStart(2, " ").slice(-2)].forEach((ch, i) => {
+    const on = DIGIT[ch] ?? "";
+    for (const [name, pts] of Object.entries(SEGS)) {
+      const d = pts.map(([x, y]) => `${(x + 14 * i + (16 - y) * 0.12).toFixed(2)},${y}`).join(" ");
+      html += `<polygon points="${d}" fill="${on.includes(name) ? "var(--red)" : "var(--red-off)"}"/>`;
+    }
+  });
+  svg.innerHTML = html;
+}
+
+function render() {
+  const p = PARAMS[state.sel], v = state.values[state.sel];
+  seg($("seg-prog"), String(programNumber(state.prog)));
+  seg($("seg-param"), String(p.panel || "--"));
+  seg($("seg-value"), p.max > 99 ? "--" : String(v));
+  $("param-name").textContent = `${p.group} ${p.name}`;
+  $("value-text").textContent = valueText(p, v);
+  const data = $("data");
+  data.max = p.max;
+  data.value = v;
+  for (const cell of document.querySelectorAll(".cell[data-index]")) {
+    const i = +cell.dataset.index;
+    cell.classList.toggle("sel", i === state.sel);
+    cell.querySelector(".v").textContent = valueText(PARAMS[i], state.values[i]);
+  }
+  for (const b of document.querySelectorAll("#banks-ab .key")) b.setAttribute("aria-pressed", String(+b.dataset.bank === state.bank));
+  for (const b of document.querySelectorAll("#tens .key")) b.setAttribute("aria-pressed", String(+b.dataset.d === Math.floor(state.prog / 8)));
+  for (const b of document.querySelectorAll("#ones .key")) b.setAttribute("aria-pressed", String(+b.dataset.d === state.prog % 8));
+  $("assign").value = state.values[ASSIGN];
+  drawEg($("eg-vcf"), "VCF EG", "#2fa3ee");
+  drawEg($("eg-vca"), "VCA EG", "#ff9a2e");
+  drawWave();
+}
+
+/* the envelope: attack, decay to the break point, slope to the sustain, release (ADBSSR) */
+function drawEg(cv, group, color) {
+  const g = cv.getContext("2d"), W = cv.width, H = cv.height, v = (n) => state.values[IDX(group, n)];
+  const u = W / 260, m = 8 * u;                    // the drawing unit (the canvas is drawn at twice its size) and margin
+  const t = (x) => (4 + (x / 31) ** 1.6 * 48) * u; // a rate as a length on the drawing
+  const lvl = (x) => H - m - (x / 31) * (H - 2.2 * m);
+  const pts = [[m, H - m]];
+  let x = m + t(v("ATTACK"));
+  pts.push([x, lvl(31)]);
+  x += t(v("DECAY"));
+  pts.push([x, lvl(v("BREAK PT"))]);
+  x += t(v("SLOPE"));
+  pts.push([x, lvl(v("SUSTAIN"))]);
+  x = Math.max(x + 20 * u, W - m - t(v("RELEASE")));
+  pts.push([x, lvl(v("SUSTAIN"))], [Math.min(W - m, x + t(v("RELEASE"))), H - m]);
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = `${color}33`;
+  g.lineWidth = u;
+  for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo((i * W) / 6, 0); g.lineTo((i * W) / 6, H); g.stroke(); }
+  g.strokeStyle = color;
+  g.lineWidth = 2 * u;
+  g.lineJoin = "round";
+  g.beginPath();
+  pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+  g.stroke();
+  g.fillStyle = color;
+  for (const [px, py] of pts) { g.beginPath(); g.arc(px, py, 3 * u, 0, 7); g.fill(); }
+}
+
+/* the selected oscillator's wave, from the player's own ROMs when the ROMs page has them */
+function drawWave() {
+  const cv = $("wave"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  const osc = PARAMS[state.sel].group === "OSC 2" ? "OSC 2" : "OSC 1";
+  const w = state.values[IDX(osc, "WAVEFORM")];
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "#0f3a52";
+  g.lineWidth = 1;
+  for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo((i * W) / 8, 0); g.lineTo((i * W) / 8, H); g.stroke(); }
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, (i * H) / 4); g.lineTo(W, (i * H) / 4); g.stroke(); }
+  const chip = state.rom.chips[w >> 2];
+  $("wave-note").textContent = chip ? `${osc}: wave ${w + 1}` : `${osc}: wave ${w + 1} · load your ROMs to see it`;
+  if (!chip) return;
+  const base = (w & 3) * 8192;                    // the wave's first octave table: 2048 samples
+  g.strokeStyle = "#39d0ff";
+  g.lineWidth = 2;
+  g.beginPath();
+  for (let x = 0; x < W; x++) {
+    const s = chip[base + Math.floor((x / W) * 2048)];
+    const y = H - 8 - (s / 255) * (H - 16);
+    x ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.stroke();
+}
+
+/* programs: bank A/B and the two digits, as the panel's BANK and PROGRAM keys */
+function buildPrograms() {
+  ["A", "B"].forEach((n, i) => {
+    const b = key(`BANK ${n}`, () => choose(i, state.prog));
+    b.dataset.bank = i;
+    $("banks-ab").append(b);
+  });
+  for (let d = 0; d < 8; d++) {
+    const t = key(String(d + 1), () => choose(state.bank, d * 8 + (state.prog % 8)));
+    t.dataset.d = d;
+    $("tens").append(t);
+    const o = key(String(d + 1), () => choose(state.bank, Math.floor(state.prog / 8) * 8 + d));
+    o.dataset.d = d;
+    $("ones").append(o);
+  }
+  for (const [i, name] of ["POLY 1", "POLY 2", "UNISON 1", "UNISON 2"].entries()) $("assign").add(new Option(name, i));
+}
+
+function key(label, onClick) {
+  const b = document.createElement("button");
+  b.className = "key";
+  b.textContent = label;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+async function choose(bank, prog) {
+  state.bank = bank;
+  state.prog = prog;
+  state.stored = null;
+  setCompare(false);
+  render();
+  if (!midi.output) return;
+  send([0xc0 | CH, bank * 64 + prog]);
+  await sleep(120);
+  sync();
+}
+
+function setCompare(on) {
+  state.comparing = on;
+  $("compare").setAttribute("aria-pressed", String(on));
+  if (midi.output && state.stored) send(sx.dataLoad(CH, on ? state.stored : state.values));
+}
+
+async function write() {
+  if (!midi.output) return;
+  setCompare(false);
+  send(sx.writeRequest(CH, state.prog));
+  const r = await expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
+  $("write").setAttribute("aria-pressed", "true");
+  setTimeout(() => $("write").setAttribute("aria-pressed", "false"), 600);
+  if (r === 0x21) state.stored = state.values.slice();
+  link(r === 0x21 ? "on" : "warn", r === 0x21 ? `Written to ${"AB"[state.bank]}${programNumber(state.prog)}` : "Write failed");
+}
+
+/* ---------------------------------------------------------------- the ROMs --- */
+const romFiles = [];                              // {name, bytes, id, slot}
+
+async function addRomFiles(files) {
+  const add = (name, bytes) => {
+    const id = R.identify(bytes);
+    const same = (f) => (id.kind === "os" ? f.id.kind === "os" : id.kind === "chip" && id.slot >= 0 && f.slot === id.slot);
+    const i = romFiles.findIndex(same);
+    if (i >= 0) romFiles.splice(i, 1);                                // a newer copy of the same ROM replaces it
+    romFiles.push({ name, bytes, id, slot: id.kind === "chip" ? id.slot : -1 });
+  };
+  for (const f of files) {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    try {
+      // a saved load (.syx) or the five ROMs joined in one file: split back into the OS and the four wave ROMs
+      const whole = /\.syx$/i.test(f.name) ? R.payloadFromSyx(bytes) : bytes.length === R.PAYLOAD ? bytes : null;
+      if (!whole) { add(f.name, bytes); continue; }
+      add(`${f.name}: OS`, whole.slice(0, R.OS_LEN));
+      for (let c = 0; c < 4; c++) add(`${f.name}: waves ${c * 4 + 1}-${c * 4 + 4}`, whole.slice(R.OS_LEN + c * R.CHIP_LEN, R.OS_LEN + (c + 1) * R.CHIP_LEN));
+    } catch (e) {
+      romFiles.push({ name: f.name, bytes, id: { kind: "unknown", name: e.message }, slot: -1 });
+    }
+  }
+  showRoms();
+}
+
+function romSet() {
+  const os = romFiles.find((f) => f.id.kind === "os")?.bytes ?? null;
+  const chips = [0, 1, 2, 3].map((s) => romFiles.find((f) => f.id.kind === "chip" && f.slot === s)?.bytes ?? null);
+  return { os, chips, whole: !!os && chips.every(Boolean) };
+}
+
+function showRoms() {
+  const body = $("rom-table").tBodies[0];
+  body.innerHTML = "";
+  for (const f of romFiles) {
+    const tr = body.insertRow();
+    tr.insertCell().textContent = f.name;
+    const what = tr.insertCell();
+    what.className = f.id.kind === "unknown" ? "bad" : "ok";
+    if (f.id.kind === "chip" && f.id.slot < 0) {
+      const s = document.createElement("select");
+      ["Pick its waves…", "Waves 1-4", "Waves 5-8", "Waves 9-12", "Waves 13-16"].forEach((t, i) => s.add(new Option(t, i - 1)));
+      s.value = f.slot;
+      s.onchange = () => { f.slot = +s.value; showRoms(); };
+      what.append("wave ROM (not one this page knows) ", s);
+    } else {
+      what.textContent = f.id.name;
+    }
+  }
+  const set = romSet();
+  state.rom = set;
+  $("rom-load").disabled = !set.whole || busy;
+  $("rom-status").textContent = set.whole ? "Ready to load" : romFiles.length ? "Still missing: " +
+    [!set.os && "the OS ROM", ...set.chips.map((c, i) => !c && `waves ${i * 4 + 1}-${i * 4 + 4}`)].filter(Boolean).join(", ") : "";
+  $("rom-status").className = "status";
+  render();
+}
+
+async function loadRoms() {
+  const set = romSet();
+  if (!set.whole) return;
+  if (!midi.output) { status("rom-status", "Connect the FM-1 first", "bad"); return; }
+  busy = true;
+  $("rom-load").disabled = true;
+  try {
+    const p = R.payload(set.os, set.chips);
+    const ask = async (frame, ms = 4000) => { send(frame); return expect((b) => R.parseReply(b), ms); };
+    let r = await ask(R.beginFrame());
+    if (!r || r.code !== 0) throw new Error(r ? r.text : "no answer: is DWGS-8000 running?");
+    let off = 0;
+    while (off < p.length) {
+      r = await ask(R.dataFrame(p, off));
+      if (!r) throw new Error("no answer: check the cable");
+      if (r.code === 0 || r.code === 2) off = r.arg;             // in order, or where the FM-1 wants to go on
+      else throw new Error(r.text);
+      $("rom-bar").style.width = `${(100 * off) / p.length}%`;
+      status("rom-status", `Loading… ${Math.round((100 * off) / p.length)} %`);
+    }
+    r = await ask(R.endFrame(p), 8000);
+    if (!r || r.code !== 0) throw new Error(r ? r.text : "no answer at the end");
+    status("rom-status", "Loaded: the FM-1 plays your ROMs", "ok");
+    link("on", "DWGS-8000 connected");
+  } catch (e) {
+    status("rom-status", `Not loaded: ${e.message}`, "bad");
+  } finally {
+    busy = false;
+    $("rom-load").disabled = !romSet().whole;
+  }
+}
+
+function status(id, text, kind = "") {
+  $(id).textContent = text;
+  $(id).className = `status ${kind}`;
+}
+
+/* ---------------------------------------------------------------- presets --- */
+let syxDumps = [];
+
+// a .syx of data dumps, or a tape dump (.wav) of a whole bank
+async function readPresets(f) {
+  syxDumps = [];
+  status("syx-status", "");
+  if (f) {
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (/\.wav$/i.test(f.name)) {
+        status("syx-status", "Reading the tape…");
+        const { samples, rate } = wavSamples(bytes);
+        syxDumps = decodeTape(samples, rate, PARAMS.map((p) => p.max));
+        status("syx-status", "Tape read: 64 programs", "ok");
+      } else {
+        syxDumps = dumpsIn(bytes);
+        if (!syxDumps.length) throw new Error("no DW-8000 programs in this file");
+      }
+    } catch (e) {
+      status("syx-status", e.message, "bad");
+    }
+  }
+  $("syx-name").textContent = f ? `${f.name}: ${syxDumps.length} program${syxDumps.length === 1 ? "" : "s"}` : "Pick a .syx or a tape .wav";
+  $("syx-send").disabled = syxDumps.length === 0;
+}
+
+async function sendPresets() {
+  if (!midi.output) { status("syx-status", "Connect the FM-1 first", "bad"); return; }
+  if (syxDumps.length === 1) {
+    send(sx.dataLoad(CH, syxDumps[0]));
+    status("syx-status", "Sent to the edit buffer", "ok");
+    sync();
+    return;
+  }
+  const bank = +$("syx-bank").value, n = Math.min(64, syxDumps.length);
+  busy = true;
+  try {
+    for (let i = 0; i < n; i++) {
+      send([0xc0 | CH, bank * 64 + i]);
+      await sleep(60);
+      send(sx.dataLoad(CH, syxDumps[i]));
+      send(sx.writeRequest(CH, i));
+      const r = await expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
+      if (r !== 0x21) throw new Error(`program ${programNumber(i)} not written`);
+      status("syx-status", `Writing ${"AB"[bank]}${programNumber(i)}…`);
+    }
+    status("syx-status", `${n} programs written to bank ${"AB"[bank]}`, "ok");
+  } catch (e) {
+    status("syx-status", e.message, "bad");
+  } finally {
+    busy = false;
+    choose(bank, 0);
+  }
+}
+
+async function backup() {
+  if (!midi.output) { status("bak-status", "Connect the FM-1 first", "bad"); return; }
+  const bank = +$("bak-bank").value, frames = [];
+  busy = true;
+  try {
+    for (let i = 0; i < 64; i++) {
+      send([0xc0 | CH, bank * 64 + i]);
+      await sleep(80);
+      send(sx.dumpRequest(CH));
+      const v = await expect((b) => dumpValues(b), 1500);
+      if (!v) throw new Error(`program ${programNumber(i)} did not answer`);
+      frames.push(...sx.dataLoad(CH, v));
+      status("bak-status", `Reading ${"AB"[bank]}${programNumber(i)}…`);
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([Uint8Array.from(frames)], { type: "application/octet-stream" }));
+    a.download = `dwgs-8000-bank-${"ab"[bank]}.syx`;
+    a.click();
+    status("bak-status", `Bank ${"AB"[bank]} saved`, "ok");
+  } catch (e) {
+    status("bak-status", e.message, "bad");
+  } finally {
+    busy = false;
+    choose(bank, state.prog);
+  }
+}
+
+/* ---------------------------------------------------------------- wiring --- */
+// the tabs; the address's #roms, #presets or #install opens that one
+function tabs() {
+  const show = (name) => {
+    for (const o of document.querySelectorAll("[data-tab]")) o.setAttribute("aria-selected", String(o.dataset.tab === name));
+    for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== `tab-${name}`;
+  };
+  for (const t of document.querySelectorAll("[data-tab]")) {
+    t.addEventListener("click", () => { show(t.dataset.tab); history.replaceState(null, "", `#${t.dataset.tab}`); });
+  }
+  const want = location.hash.slice(1);
+  if (document.querySelector(`[data-tab="${CSS.escape(want)}"]`)) show(want);
+}
+
+function dropZone(el, onFiles) {
+  el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("over"); });
+  el.addEventListener("dragleave", () => el.classList.remove("over"));
+  el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("over"); onFiles(e.dataTransfer.files); });
+}
+
+function wire() {
+  $("connect").onclick = () => (midi.access ? hello() : connect());
+  $("data").oninput = (e) => setValue(state.sel, +e.target.value);
+  $("dec").onclick = () => setValue(state.sel, state.values[state.sel] - 1);
+  $("inc").onclick = () => setValue(state.sel, state.values[state.sel] + 1);
+  $("write").onclick = write;
+  $("compare").onclick = () => state.stored && setCompare(!state.comparing);
+  $("sync").onclick = sync;
+  $("assign").onchange = (e) => setValue(ASSIGN, +e.target.value);
+  $("rom-files").onchange = (e) => addRomFiles(e.target.files);
+  dropZone($("drop"), addRomFiles);
+  dropZone($("syx-drop"), (files) => readPresets(files[0]));
+  $("rom-load").onclick = loadRoms;
+  $("syx-file").onchange = (e) => readPresets(e.target.files[0]);
+  $("syx-send").onclick = sendPresets;
+  $("bak-go").onclick = backup;
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, select")) return;
+    if (e.key === "ArrowUp") { e.preventDefault(); setValue(state.sel, state.values[state.sel] + 1); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setValue(state.sel, state.values[state.sel] - 1); }
+  });
+}
+
+if (PARAMS.length !== NPARAM) throw new Error("params");
+buildChart();
+buildPrograms();
+tabs();
+wire();
+render();
+if (navigator.requestMIDIAccess && navigator.permissions) {
+  navigator.permissions.query({ name: "midi", sysex: true }).then((p) => { if (p.state === "granted") connect(); }).catch(() => {});
+}

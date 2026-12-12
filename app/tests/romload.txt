@@ -1,0 +1,38 @@
+# The ROM loader (ui/romload.c, web/romsysex.mjs): build/sim tests/romload.txt OUT_DIR, after
+# node tests/rom_frames.mjs build/test-out (the frames, with a stand-in OS ROM and waves: no Korg data)
+wait 100
+expect rom_flash 0
+sysexfile build/test-out/rom-status.syx
+expect rl_code 0
+# a load cut short leaves no ROM (the head is written last)
+sysexfile build/test-out/rom-cut.syx
+reboot
+expect rom_flash 0
+# a lost chunk is refused, and the load can start again
+sysexfile build/test-out/rom-skip.syx
+expect rl_code 2
+# a CRC that does not match: refused, nothing loaded
+sysexfile build/test-out/rom-badcrc.syx
+expect rl_code 4
+expect rom_flash 0
+# an OS ROM without the DW-8000's tables: refused
+sysexfile build/test-out/rom-notdw.syx
+expect rl_code 5
+expect rom_flash 0
+# a whole load: playing it at once, and after a restart
+sysexfile build/test-out/rom-ok.syx
+expect rl_code 0
+expect rom_flash 1
+expect rom_korg 1
+key 12 100
+wav romload.wav
+wait 300
+wavstop
+expect peak_db_min -40
+key 12 0
+reboot
+expect rom_flash 1
+# a damaged byte in the waves: the CRC no longer matches, so no ROM
+flashpoke 0x9000 5A
+reboot
+expect rom_flash 0

@@ -1,0 +1,21 @@
+// Copyright (c) 2026 Conte Audio Lab
+// The page's parameter table (web/params.mjs) against the engine's (engine/dw_params.c): the same parameters, in
+// the same order, with the same ranges and panel numbers. node tests/params.mjs
+import { readFileSync } from "node:fs";
+import { PARAMS, dumpsIn, sx, valueText } from "../web/params.mjs";
+
+const src = readFileSync(new URL("../engine/dw_params.c", import.meta.url), "utf8");
+const c = [...src.matchAll(/\{"([^"]+)", "([^"]+)", (\d+), (\d+)\}/g)].map((m) => [m[1], m[2], +m[3], +m[4]]);
+let fails = 0, checks = 0;
+const check = (ok, what) => { checks++; if (!ok) { fails++; console.log(`FAIL ${what}`); } };
+check(c.length === PARAMS.length, `${c.length} parameters in dw_params.c, ${PARAMS.length} in params.mjs`);
+c.forEach(([name, group, max, panel], i) => {
+  const p = PARAMS[i];
+  check(p && p.name === name && p.group === group && p.max === max && p.panel === panel, `parameter ${i} (${name})`);
+});
+check(valueText(PARAMS[0], 1) === "8'" && valueText(PARAMS[1], 0) === "1", "values as the screen shows them");
+const dump = [...sx.dataLoad(0, PARAMS.map(() => 0))];
+dump[4] = 0x40;
+check(dumpsIn(Uint8Array.from([...dump, ...dump])).length === 2, "dumps found in a .syx");
+console.log(`params: ${checks} checks, ${fails} failed`);
+process.exit(fails ? 1 : 0);

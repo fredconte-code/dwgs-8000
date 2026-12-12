@@ -1,0 +1,10 @@
+# The DW-8000 firmware's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
+# url: https://fredconte-code.github.io/dwgs-8000/words/
+DW-8000	D W eight thousand
+WRITE	write
+COMPARE	compare
+HOLD	hold
+OCTAVE	octave
+KEY ASSIGN	key assign
+SETTINGS	settings
+SAVED	saved

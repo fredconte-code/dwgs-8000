@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 Conte Audio Lab -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DWGS-8000 for the M-VAVE FM-1</title>
+<meta name="description" content="DWGS-8000: an eight-voice DWGS synthesizer for the M-VAVE FM-1. Edit it, load the ROMs of your own DW-8000, keep your presets.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="unit">
+  <header class="nameboard">
+    <div class="maker">
+      <span class="for">for the M-VAVE FM-1</span>
+      <span class="subtitle">DIGITAL WAVEFORM SYNTHESIZER</span>
+      <span class="rule"></span>
+    </div>
+    <img class="logo" src="logo.svg" alt="DWGS-8000">
+  </header>
+
+  <nav class="bar">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="editor" aria-selected="true">Editor</button>
+      <button role="tab" data-tab="roms" aria-selected="false">ROMs</button>
+      <button role="tab" data-tab="presets" aria-selected="false">Presets</button>
+      <button role="tab" data-tab="install" aria-selected="false">Install</button>
+    </div>
+    <div class="link">
+      <span class="lamp" id="lamp"></span>
+      <span id="link-text">Not connected</span>
+      <button class="key" id="connect">Connect</button>
+    </div>
+  </nav>
+
+  <main>
+    <!-- the editor: the panel's readouts, the parameter chart, programs -->
+    <section class="tab" id="tab-editor">
+      <div class="deck">
+        <div class="left">
+          <div class="readouts">
+            <div class="readout"><span class="cap">PROGRAM</span><svg class="seg" id="seg-prog"></svg></div>
+            <div class="readout"><span class="cap">PARAMETER</span><svg class="seg" id="seg-param"></svg></div>
+            <div class="readout"><span class="cap">VALUE</span><svg class="seg" id="seg-value"></svg></div>
+            <div class="readout-text"><span id="param-name">CUTOFF</span><span id="value-text">0</span></div>
+          </div>
+          <div class="data">
+            <div class="slider-box">
+              <span class="cap">VALUE / DATA</span>
+              <input type="range" id="data" min="0" max="63" value="0" aria-label="Value">
+              <div class="steps"><button class="key small" id="dec" aria-label="Value down">&minus;</button><button class="key small" id="inc" aria-label="Value up">+</button></div>
+            </div>
+            <div class="wave-box">
+              <span class="cap">DWGS WAVEFORM</span>
+              <canvas id="wave" width="320" height="140"></canvas>
+              <span class="note" id="wave-note">Load your ROMs to see the waves</span>
+            </div>
+            <div class="egs">
+              <div class="eg"><span class="cap">VCF EG</span><canvas id="eg-vcf" width="360" height="180"></canvas></div>
+              <div class="eg vca"><span class="cap">VCA EG</span><canvas id="eg-vca" width="360" height="180"></canvas></div>
+            </div>
+          </div>
+        </div>
+        <div class="chart" id="chart"></div>
+      </div>
+
+      <div class="programs">
+        <div class="group">
+          <span class="cap line">BANK</span>
+          <div class="row" id="banks-ab"></div>
+        </div>
+        <div class="group">
+          <span class="cap line">PROGRAM 11 &ndash; 88</span>
+          <div class="row"><div class="digits" id="tens"></div><div class="digits" id="ones"></div></div>
+        </div>
+        <div class="group">
+          <span class="cap line">&nbsp;</span>
+          <div class="row">
+            <button class="key lit-red" id="write">WRITE</button>
+            <button class="key lit-green" id="compare">COMPARE</button>
+            <button class="key" id="sync">SYNC</button>
+          </div>
+        </div>
+        <div class="group">
+          <span class="cap">KEY ASSIGN</span>
+          <select id="assign" aria-label="Key assign"></select>
+        </div>
+      </div>
+    </section>
+
+    <!-- the ROMs: the player's own, checked here, sent to the flash -->
+    <section class="tab" id="tab-roms" hidden>
+      <div class="sheet">
+        <h2>Load the ROMs of your own DW-8000</h2>
+        <p>DWGS-8000 plays the waves and tables of a real DW-8000, and ships with none of them. Pick the five ROM
+          images of your own unit: the OS ROM (16 KiB) and the four wave ROMs (32 KiB each), or a <code>.syx</code>
+          of a whole load saved before. They stay on this computer until you press Load; then they go over USB into
+          the FM-1's flash, checked byte by byte.</p>
+        <label class="drop" id="drop">
+          <input type="file" id="rom-files" multiple accept=".bin,.rom,.syx,.BIN,.ROM,.SYX">
+          <span>Drop the five ROM files (or one .syx) here, or click to pick them</span>
+        </label>
+        <table class="files" id="rom-table"><tbody></tbody></table>
+        <div class="actions">
+          <button class="key wide" id="rom-load" disabled>Load into the FM-1</button>
+          <div class="progress"><div id="rom-bar"></div></div>
+          <span id="rom-status" class="status"></span>
+        </div>
+        <p class="fine">The FM-1 stops sounding while it loads (about half a minute) and plays the new ROMs at once.
+          If the cable comes out, nothing is lost: load again.</p>
+      </div>
+    </section>
+
+    <!-- presets: programs in and out as the DW-8000's own SysEx -->
+    <section class="tab" id="tab-presets" hidden>
+      <div class="sheet two">
+        <div>
+          <h2>Send presets</h2>
+          <p>A <code>.syx</code> file of DW-8000 programs (data dumps), or a <code>.wav</code> recording of a
+            DW-8000 tape dump. One program goes to the edit buffer; a bank is written into the bank you choose, from
+            program 11 on.</p>
+          <label class="drop small-drop" id="syx-drop">
+            <input type="file" id="syx-file" accept=".syx,.wav,.SYX,.WAV">
+            <span id="syx-name">Pick a .syx or a tape .wav</span>
+          </label>
+          <div class="actions">
+            <select id="syx-bank" aria-label="Bank to write to"><option value="0">Bank A</option><option value="1">Bank B</option></select>
+            <button class="key wide" id="syx-send" disabled>Send</button>
+            <span id="syx-status" class="status"></span>
+          </div>
+        </div>
+        <div>
+          <h2>Back up a bank</h2>
+          <p>Reads the 64 programs of a bank, one by one, and saves them as a <code>.syx</code> file you can send
+            back later, here or to a DW-8000.</p>
+          <div class="actions">
+            <select id="bak-bank" aria-label="Bank to back up"><option value="0">Bank A</option><option value="1">Bank B</option></select>
+            <button class="key wide" id="bak-go">Back up</button>
+            <span id="bak-status" class="status"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- installing the firmware -->
+    <section class="tab" id="tab-install" hidden>
+      <div class="sheet two">
+        <div>
+          <h2>Install DWGS-8000</h2>
+          <ol>
+            <li>Download the newest <code>.fwsc</code> from the
+              <a href="https://github.com/fredconte-code/dwgs-8000/releases/latest">releases</a>.</li>
+            <li>Install it from <a href="https://thefirmwarehub.com/">The Firmware Hub</a> in Chrome or Edge (one
+              click, once it is listed), or with fm1-base's installer.</li>
+            <li>The FM-1 starts with "No ROMs yet": load yours on the ROMs page.</li>
+          </ol>
+          <p>To go back, install M-VAVE's own firmware (V15) from the hub the same way.</p>
+        </div>
+        <div>
+          <h2>What it is</h2>
+          <p>Eight voices of two DWGS oscillators, the DW-8000's envelopes and pitch maths from its OS, a model of
+            its NJM2069 filter, the digital delay, and the panel's numbering on the FM-1's screen.</p>
+          <p>Open source (GPL-3.0), built on <a href="https://github.com/charlesvestal/fm1-base">fm1-base</a>.
+            Not affiliated with Korg or M-VAVE; DW-8000 is Korg's name for its synthesizer.</p>
+          <p class="fine">Web MIDI needs Chrome or Edge. This page sends nothing anywhere but to your FM-1.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>DWGS-8000 &middot; Conte Audio Lab</span>
+    <a href="https://github.com/fredconte-code/dwgs-8000">Source</a>
+  </footer>
+</div>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

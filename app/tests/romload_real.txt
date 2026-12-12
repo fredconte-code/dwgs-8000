@@ -1,0 +1,15 @@
+# The player's own ROMs through the loader (run_tests.sh with DW8000_DATA): build/sim tests/romload_real.txt OUT_DIR,
+# after node tests/rom_frames.mjs OUT_DIR OS T70 T71 CB4 CB5. The engine gets exactly what the build's data gives it
+wait 100
+sysexfile build/test-out/rom-real.syx
+expect rl_code 0
+expect rom_flash 1
+expect rom_korg 1
+expect rom_same_as_build 1
+key 12 100
+wait 100
+wav romload-real.wav
+wait 400
+wavstop
+expect peak_db_min -40
+key 12 0

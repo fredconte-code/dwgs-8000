@@ -1,0 +1,117 @@
+# Performance demos (needs the factory bank): autobend, portamento, unison. build/sim tests/demo-perf.txt OUT_DIR
+wait 200
+# A83 GLIDE UP-DOWN SE: autobend UP, intensity 31, time 31 (two octaves over 7 s)
+midi C0 3A 00
+wait 100
+wav perf-a83-autobend.wav
+midi 90 3C 64
+wait 8440
+midi 80 3C 00
+wait 60
+wait 1500
+wavstop
+# B58 PORTAMENTO: portamento 12, POLY 2
+midi C0 67 00
+wait 100
+wav perf-b58-portamento.wav
+midi 90 24 64
+wait 600
+midi 90 30 64
+wait 20
+midi 80 24 00
+wait 580
+midi 90 2B 64
+wait 20
+midi 80 30 00
+wait 580
+midi 90 37 64
+wait 20
+midi 80 2B 00
+wait 580
+midi 90 32 64
+wait 20
+midi 80 37 00
+wait 580
+midi 90 24 64
+wait 20
+midi 80 32 00
+wait 580
+midi 80 24 00
+wait 1500
+wavstop
+# B41 ANALOG SYNTH-BASS: UNISON 1, eight voices detuned -3..+3
+midi C0 58 00
+wait 100
+wav perf-b41-unison-bass.wav
+midi 90 24 64
+wait 190
+midi 80 24 00
+wait 60
+midi 90 24 64
+wait 190
+midi 80 24 00
+wait 60
+midi 90 30 64
+wait 190
+midi 80 30 00
+wait 60
+midi 90 24 64
+wait 190
+midi 80 24 00
+wait 60
+midi 90 27 64
+wait 190
+midi 80 27 00
+wait 60
+midi 90 29 64
+wait 190
+midi 80 29 00
+wait 60
+midi 90 2B 64
+wait 190
+midi 80 2B 00
+wait 60
+midi 90 24 64
+wait 190
+midi 80 24 00
+wait 60
+wait 1200
+wavstop
+# A17 MODULAR LEAD: UNISON 2 (legato) with portamento 8
+midi C0 06 00
+wait 100
+wav perf-a17-unison-lead.wav
+midi 90 3C 64
+wait 350
+midi 90 3F 64
+wait 20
+midi 80 3C 00
+wait 330
+midi 90 43 64
+wait 20
+midi 80 3F 00
+wait 330
+midi 90 46 64
+wait 20
+midi 80 43 00
+wait 330
+midi 90 48 64
+wait 20
+midi 80 46 00
+wait 330
+midi 90 43 64
+wait 20
+midi 80 48 00
+wait 330
+midi 90 3F 64
+wait 20
+midi 80 43 00
+wait 330
+midi 90 3C 64
+wait 20
+midi 80 3F 00
+wait 330
+midi 80 3C 00
+wait 1500
+wavstop
+expect peak_db_min -30

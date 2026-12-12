@@ -1,0 +1,96 @@
+# The instrument end to end in the host simulator: build/sim tests/basic.txt OUT_DIR
+wait 200
+expect page 0
+expect program 11
+expect bank 0
+expect param 31
+# a key plays one voice
+key 7 100
+wait 100
+expect voices 1
+wav play.wav
+wait 400
+wavstop
+expect peak_db_min -40
+key 7 0
+# editing: K1 is the cutoff; ALGO sets the selected parameter
+turn K1 5
+expect param 31
+expect edited 1
+turn ALGO -70
+turn ALGO 10
+expect value 10
+# COMPARE plays the stored program, then the edit again
+press SEQ
+expect comparing 1
+press SEQ
+expect comparing 0
+expect value 10
+# WRITE: SAVE twice
+press SAVE
+expect edited 1
+press SAVE
+expect edited 0
+expect store_writes 2
+# what was written is there after a power cycle
+reboot
+wait 100
+expect program 11
+expect param 31
+expect value 10
+expect edited 0
+# programs and banks
+turn PRESET 9
+expect program 22
+press SEL
+expect bank 1
+expect program 22
+midi C0 05 00
+expect bank 0
+expect program 16
+midi C0 41 00
+expect bank 1
+expect program 12
+# the pages
+press EDIT
+expect page 1
+turn SELECT 1
+expect param 32
+press EDIT
+expect page 0
+press ENV
+expect page 2
+expect param 41
+press ENV
+expect param 51
+press GLO
+expect page 3
+press HOME
+expect page 0
+press LFO
+expect param 61
+press LFO
+expect param 62
+press FX
+expect param 71
+# HOLD keeps a released key sounding
+wait 3000
+press PLAY
+key 7 100
+wait 50
+key 7 0
+wait 300
+expect voices 1
+press PLAY
+wait 4000
+expect voices 0
+# UNISON 1: every voice on one key
+press ARP
+press ARP
+key 0 100
+wait 100
+expect voices 8
+key 0 0
+
+# the boot screen (ui/splash.c): drawn without errors
+splash splash.png 3

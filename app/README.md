@@ -1,0 +1,120 @@
+# DWGS-8000: firmware for the FM-1
+
+By Conte Audio Lab. Copyright (c) 2026 Conte Audio Lab.
+
+An eight-voice DWGS synthesizer after the Korg DW-8000, for the M-VAVE FM-1. It plays the ROMs of the player's own
+DW-8000, loaded from a web page over USB (`web/`): no Korg data ships with it. This directory is an
+[fm1-base](https://github.com/charlesvestal/fm1-base) app: fm1-base supplies the platform (audio, panel, screen,
+store, USB and Bluetooth MIDI, updates), and the code here is the instrument.
+
+The engine was ported from Python reference models and reverse-engineering notes on the DW-8000's OS ROM and service
+manual, kept in the author's research repository and not published: comments that name `eg.py`, `dwgs.py`,
+`njm2069.py`, `rea.md` or `ui-reference.md` refer to them. The ROM addresses given are OS v13's.
+
+**Status:** runs in the host simulator, with all tests passing, and builds for the FM-1 with fm1-base's toolchain
+(every check of its build passes). Not yet run on an FM-1.
+
+## What is exact and what is modelled
+
+| Part | Source |
+|---|---|
+| Waves | The user's four wave ROMs, played as the DWGS chip plays them: 50 kHz, 18-bit phase, the octave table from the frequency word's top bit, 8-bit samples, zero-order hold |
+| Pitch, octaves, interval, detune, bend, master tune | The OS v13 routines (`0xED64`, `0xE063`) and tables (`0xF950`, `0xFF9C`, `0xFFA6`) |
+| Envelopes | The OS's 7-stage machine and tables, tick for tick (`eg.py`; checked against it in `tests/test_engine.c`) |
+| Velocity, aftertouch, keyboard tracking, cutoff sum | The OS's codes and formulas (`0xC9F1`, `0xDA50`, `0xE390`) |
+| MG (rates, delay, the four waves) and the delay's modulation LFO | The OS's slot-16 code and tables (`0xDFBD`, `0xEF5E`, `0xEFA6`) |
+| Delay feedback and level | The OS's TC9154AP attenuator words (`0xF011`, `0xF023`, table `0xFFAD`), decoded as 10 dB and 2 dB steps (inferred) |
+| Voice assignment (POLY 1 rotation, POLY 2 lowest free voice, stealing), portamento, autobend, unison (detune, envelope restart) | The OS's pitch chain and tables (`0xDCAE`, `0xEE1D`, `0xD212`; `0xFF5C`, `0xFDE6`, `0xFE06`); autobend checked against the A83 recording |
+| VCF and VCA | A model: NJM2069 4-pole OTA cascade with a saturating resonance loop (`njm2069.py`), the CV law from the service manual schematics |
+| Vibrato depth (1.2 semitones for the MG CV's full swing, fitted to the factory recordings), the delay's time law (doubling per TIME step; FACTOR over the octave the manual's clock points give), the feedback loop's gain at 0 dB, the converters | Modelled or fitted, marked `MODEL` in `engine/dw_synth.c` |
+
+The engine runs every voice at the DWGS clock (50 kHz) and resamples the mix once to the FM-1's 44.1 kHz. The
+envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
+
+## Controls
+
+| Control | Does |
+|---|---|
+| Keys | Play (velocity from the keys' sensing); OCT- / OCT+ shift by octaves |
+| PRESET | Program 11..88 in the current bank |
+| SEL | Bank A / B (two banks of 64; the factory banks A and B when built with them) |
+| SELECT | Parameter, by the DW-8000's numbers (11..83) |
+| ALGO | The selected parameter's value |
+| K1 K2 K3 K4 | Cutoff, resonance, VCF EG intensity, delay level |
+| HOME | The main page: PROGRAM / PARAMETER / VALUE readouts and a live view of the parameter's group |
+| EDIT | The parameter grid, as the DW-8000's printed chart |
+| ENV | Both envelopes; ENV again switches between the VCF and the VCA envelope |
+| LFO, FX | Step through the MG and the delay parameters |
+| SAVE | WRITE: press twice within 3 s to store the edit in the current slot. On the GLOBAL page it saves the settings |
+| SEQ | COMPARE: the stored program against the edit |
+| ARP | Key assign: POLY 1, POLY 2, UNISON 1, UNISON 2 |
+| PLAY | Hold |
+| GLO | Global settings: master tune, MIDI channel, velocity curve, key assign |
+| MIDI | As the DW-8000's MIDI implementation (service manual): notes (folded into 24..108), pitch bend, CC 1 (OSC MG) and CC 2 (VCF MG) at 5 bits, CC 7 volume, CC 64 hold, CC 65 portamento, aftertouch at 6 bits (poly pressure taken as the highest), program change (0..63 bank A, 64..127 bank B: the DW-8000 folds 64..127 onto 0..63) |
+| SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; and the ROM loader's (`ui/romload.h`) |
+| Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`) |
+
+## Layout
+
+| Path | What |
+|---|---|
+| `engine/` | The voice engine (C99, no platform calls, no libm): `dw_core.c` (envelopes, CV laws, pitch, VCF), `dw_synth.c` (voices, MG, delay, resampler), `dw_params.c`, `dw_math.h` |
+| `ui/` | The instrument (`dw_app.c`: banks, WRITE, COMPARE, controls, the queue to the audio thread) the screens (`ui.c`, drawn band by band by `gfx.c`), the boot screen (`splash.c`: the logotype drawn from straight-line vectors over the sixteen DWGS waves), the power-on beam (`beam.c`) and the ROM loader (`romload.c`: the player's ROMs into the flash) |
+| `web/` | The ROM loader's frames (`romsysex.mjs`), shared by the page and the tests |
+| `app.c`, `app.h`, `fm1.toml`, `words.tsv` | The fm1-base app around them |
+| `host/` | Host tools: the simulator (`sim.c`) and a renderer (`render.c`) |
+| `tests/` | Engine tests (`test_engine.c`, `test_beam.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `romload.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
+| `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |
+| `tools/tape_bank.py` | Decodes a DW-8000 tape dump (WAV) into its 64 programs, as JSON (`web/tape.mjs` is its port) |
+| `tools/logo_svg.py` | Draws `web/logo.svg` from the splash's polygons |
+| `web/` | The player's page: editor, ROM loader, presets and tape dumps over Web MIDI (published as the site) |
+
+Korg data (wave ROMs, OS tables, factory programs) never enters the repository. The firmware plays the ROMs the
+player loads into the flash (`ui/romload.c`: the OS ROM and the four wave ROMs, 148 KiB at 0x97000, checked by CRC-32
+and by the OS ROM's tables), and without them it says where to load them. For development, `tools/gen_data.py` can
+also build a developer's own ROMs and factory banks in (`build/gen/dw_data_gen.c`, which git ignores); a loaded ROM
+takes precedence. The host builds run on synthetic waves when there is neither.
+
+## Host simulator
+
+`DW8000_DATA` names a folder of the developer's own files: `roms/raw/` (the OS ROM `Korg-DW8000-V0713.bin` and
+the four wave ROMs as `HN613256P-T70.bin`, `-T71`, `-CB4`, `-CB5`), and optionally `factory-bank/` (`bank-A.json`,
+`bank-B.json` from `tools/tape_bank.py`, and the tapes in `factory-bank/tape/`). Leave it unset for none.
+
+```sh
+export DW8000_DATA=/path/to/your/dw8000-files     # optional
+./run_tests.sh                     # builds build/sim, build/render, build/test_engine and runs the tests
+./build/sim tests/basic.txt OUT    # a script: keys, encoders, buttons, MIDI, SysEx, screenshots, WAVs (see host/sim.c)
+./build/render 0 15 48,52,55 4 3 OUT.wav   # bank A program 15, a chord held 3 s of 4
+./build/sim tests/demo.txt OUT       # with the factory bank: six programs played, every screen captured
+./build/sim tests/demo-perf.txt OUT  # with the factory bank: autobend, portamento, unison 1 and 2
+```
+
+## Build for the FM-1
+
+In the repository, fm1-base is the submodule `base/` (with felucca-bsp in `base/bsp/`), and `../build.sh` runs its
+`tools/build.py` on this directory. The build runs the JieLi toolchain in a container (on macOS, Docker), which
+mounts the repository: keep the checkout where Docker can read it (on macOS, not under `~/Documents`).
+`base/tools/setup_toolchain.sh --only jieli,ac79-sdk,python` fetches the pinned JieLi toolchain, the SDK's three
+files and its Python.
+
+```sh
+./build.sh                                  # app/build/dwgs8000.fwsc, identity FM-1_2668300
+./build.sh --release 0.1                    # app/build/dwgs8000-0.1.fwsc, identity FM-1_26683000100
+base/.venv/bin/python base/tools/fm1_install.py app/build/dwgs8000.fwsc
+```
+
+Without ROMs (the public build) the image is 155 KB; with a developer's ROMs built in, 295 KB: 3.7 KiB of the 32 KiB of RAM code, 63 KiB of the 96 KiB of RAM, and
+116 KiB of the 336 KiB pool (the delay line and the voices). Bluetooth MIDI is fm1-base's own stack
+(`ble_stack = "own"`), so no whole AC79 SDK checkout is needed.
+
+A public build must not carry Korg data: build it in a tree without `build/gen/dw_data_gen.c` (written only by
+`build_host.sh` with `DW8000_DATA` set); the build then plays only loaded ROMs. The identity is `FM-1_26683` ("CONTE" on a phone's keys) plus the version.
+
+## Open items
+
+- Run it on an FM-1 and measure the render's CPU load (on the host, 8 voices take 0.5 % of one core).
+- The delay's time law needs the µPD65010's behaviour or a recording with known settings; the vibrato depth needs
+  the clock circuit's CV-to-frequency curve.
+- Calibrate the VCF against the factory recordings.
+- SysEx over the TRS MIDI input: fm1-base hands the app SysEx from USB only.

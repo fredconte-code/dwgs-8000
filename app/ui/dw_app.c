@@ -1,0 +1,522 @@
+/* Copyright (c) 2026 Conte Audio Lab */
+/* The instrument around the engine (dw_app.h): banks, editing, WRITE / COMPARE, controls and settings. */
+#include "dw_app.h"
+
+#include "dw_libc.h"
+
+#include "dw_data.h"
+
+#define SETTINGS_MAGIC 0x44575331u     /* "DWS1" */
+#define BANK_MAGIC 0x44574231u         /* "DWB1" */
+#define HALF (DW_PROGRAMS / 2)
+#define WRITE_WINDOW_MS 3000u
+#define SAY_MS 1400u
+
+static const int KNOB_PARAM[4] = {P_CUTOFF, P_RESO, P_EG_INT, P_DL_LEVEL};
+
+int dw_program_number(int index) { return (index / 8 + 1) * 10 + index % 8 + 1; }
+
+/* ------------------------------------------------------------------ queue --- */
+static void push(dw_app_t *a, int type, int x, int y, int z)
+{
+    uint32_t h = a->q_head, next = (h + 1) % DW_CMDQ;
+    if (next == a->q_tail)
+        return;                                    /* full: dropped (the UI never sends this many in 6 ms) */
+    a->q[h].type = (uint8_t)type;
+    a->q[h].a = (uint8_t)x;
+    a->q[h].b = (uint8_t)y;
+    a->q[h].c = (uint8_t)z;
+    a->q_head = next;
+}
+
+static void push_program(dw_app_t *a, const dw_program_t *p)
+{
+    int i;
+    for (i = 0; i < DW_NPARAM; i++)
+        push(a, CMD_PARAM, i, p->p[i], 0);
+}
+
+void dw_app_audio(dw_app_t *a, float *out, uint32_t n)
+{
+    dw_synth_t *s = a->synth;
+    while (a->q_tail != a->q_head) {
+        dw_cmd_t c = a->q[a->q_tail];
+        a->q_tail = (a->q_tail + 1) % DW_CMDQ;
+        switch (c.type) {
+        case CMD_NOTE_ON: dw_synth_note_on(s, c.a, c.b); break;
+        case CMD_NOTE_OFF: dw_synth_note_off(s, c.a); break;
+        case CMD_PARAM: dw_synth_param(s, c.a, c.b); break;
+        case CMD_MIDI: dw_synth_midi(s, c.a, c.b, c.c); break;
+        case CMD_TUNE: s->tune = c.a; break;
+        case CMD_ALL_OFF: dw_synth_all_off(s); break;
+        case CMD_PANIC: dw_synth_panic(s); break;
+        case CMD_HOLD: dw_synth_midi(s, 0xB0, 64, c.a ? 127 : 0); break;
+        default: break;
+        }
+    }
+    dw_synth_render(s, out, n);
+}
+
+/* ------------------------------------------------------------------ store --- */
+static void bank_defaults(dw_app_t *a, int b)
+{
+    int i;
+    for (i = 0; i < DW_PROGRAMS; i++) {
+        const dw_program_t *f = dw_factory(b, i);
+        if (f)
+            a->bank[b][i] = *f;
+        else
+            dw_program_init(&a->bank[b][i]);
+    }
+}
+
+static struct {
+    uint32_t magic;
+    dw_program_t p[HALF];
+} half_buf;
+
+static int bank_half_load(dw_app_t *a, int b, int h)
+{
+    int i;
+    if (!a->store.load || a->store.load(STORE_BANK_A0 + 2 * b + h, &half_buf, sizeof half_buf) != (int)sizeof half_buf
+        || half_buf.magic != BANK_MAGIC)
+        return -1;
+    for (i = 0; i < HALF; i++)
+        if (!dw_program_valid(&half_buf.p[i]))
+            return -1;
+    memcpy(&a->bank[b][h * HALF], half_buf.p, sizeof half_buf.p);
+    return 0;
+}
+
+static int bank_half_save(dw_app_t *a, int b, int h)
+{
+    half_buf.magic = BANK_MAGIC;
+    memcpy(half_buf.p, &a->bank[b][h * HALF], sizeof half_buf.p);
+    return a->store.save ? a->store.save(STORE_BANK_A0 + 2 * b + h, &half_buf, sizeof half_buf) : -1;
+}
+
+static void settings_defaults(dw_settings_t *s)
+{
+    memset(s, 0, sizeof *s);
+    s->magic = SETTINGS_MAGIC;
+}
+
+static void settings_load(dw_app_t *a)
+{
+    dw_settings_t *s = &a->set;
+    if (!a->store.load || a->store.load(STORE_SETTINGS, s, sizeof *s) != (int)sizeof *s || s->magic != SETTINGS_MAGIC
+        || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank > 1
+        || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2)
+        settings_defaults(s);
+}
+
+static int settings_save(dw_app_t *a) { return a->store.save ? a->store.save(STORE_SETTINGS, &a->set, sizeof a->set) : -1; }
+
+/* ------------------------------------------------------------------ program --- */
+void dw_app_say(dw_app_t *a, const char *l1, const char *l2)
+{
+    dw_strcpy(a->msg[0], l1 ? l1 : "", sizeof a->msg[0]);
+    dw_strcpy(a->msg[1], l2 ? l2 : "", sizeof a->msg[1]);
+    a->msg_until = a->now + SAY_MS;
+    a->dirty = 1;
+}
+
+void dw_app_load_program(dw_app_t *a, int bank, int prog)
+{
+    a->bank_sel = bank & 1;
+    a->prog = prog < 0 ? 0 : prog >= DW_PROGRAMS ? DW_PROGRAMS - 1 : prog;
+    a->edit = a->stored = a->bank[a->bank_sel][a->prog];
+    a->edited = a->comparing = 0;
+    a->write_armed = 0;
+    a->set.bank = (uint8_t)a->bank_sel;
+    a->set.prog = (uint8_t)a->prog;
+    push_program(a, &a->edit);
+    a->prog_shown_until = a->now + 1500u;
+    a->dirty = 1;
+}
+
+int dw_app_value(const dw_app_t *a, int param) { return (a->comparing ? a->stored : a->edit).p[param]; }
+
+void dw_app_select_param(dw_app_t *a, int param)
+{
+    if (param >= 0 && param < DW_NPARAM) {
+        a->param = param;
+        a->prog_shown_until = 0;
+        a->dirty = 1;
+    }
+}
+
+static void compare_off(dw_app_t *a)
+{
+    if (a->comparing) {
+        a->comparing = 0;
+        push_program(a, &a->edit);
+    }
+}
+
+void dw_app_set_param(dw_app_t *a, int param, int value)
+{
+    int max = DW_PARAM[param].max;
+    compare_off(a);
+    value = value < 0 ? 0 : value > max ? max : value;
+    if (a->edit.p[param] == value)
+        return;
+    a->edit.p[param] = (uint8_t)value;
+    a->edited = memcmp(a->edit.p, a->stored.p, DW_NPARAM) != 0;
+    a->write_armed = 0;
+    push(a, CMD_PARAM, param, value, 0);
+    a->dirty = 1;
+}
+
+static int write_program(dw_app_t *a)          /* 0 written */
+{
+    char t[24] = "WRITTEN ";
+    int n = dw_program_number(a->prog);
+    a->bank[a->bank_sel][a->prog] = a->edit;
+    a->stored = a->edit;
+    a->edited = 0;
+    a->write_armed = 0;
+    t[8] = (char)('A' + a->bank_sel);
+    t[9] = (char)('0' + n / 10);
+    t[10] = (char)('0' + n % 10);
+    t[11] = 0;
+    if (bank_half_save(a, a->bank_sel, a->prog / HALF) == 0 && settings_save(a) == 0) {
+        dw_app_say(a, t, "");
+        return 0;
+    }
+    dw_app_say(a, "WRITE", "FAILED");
+    return -1;
+}
+
+/* ------------------------------------------------------------------ controls --- */
+static void release_keys(dw_app_t *a)
+{
+    int k;
+    for (k = 0; k < NKEY; k++)
+        if (a->keys >> k & 1u)
+            push(a, CMD_NOTE_OFF, a->key_note[k], 0, 0);
+    a->keys = 0;
+}
+
+static void global_change(dw_app_t *a, int delta)
+{
+    switch (a->global_sel) {
+    case GLOBAL_TUNE: {
+        int t = a->set.tune + delta;
+        a->set.tune = (int8_t)(t < -31 ? -31 : t > 31 ? 31 : t);
+        push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
+        break;
+    }
+    case GLOBAL_MIDI_CH: {
+        int c = a->set.midi_ch + delta;
+        a->set.midi_ch = (uint8_t)(c < 0 ? 0 : c > 16 ? 16 : c);
+        break;
+    }
+    case GLOBAL_VELOCITY: {
+        int v = a->set.velocity + delta;
+        a->set.velocity = (int8_t)(v < -5 ? -5 : v > 5 ? 5 : v);
+        break;
+    }
+    default:
+        dw_app_set_param(a, P_ASSIGN, a->edit.p[P_ASSIGN] + delta);
+        break;
+    }
+    a->dirty = 1;
+}
+
+void dw_app_enc(dw_app_t *a, int enc, int delta)
+{
+    if (!delta)
+        return;
+    a->dirty = 1;
+    switch (enc) {
+    case ENC_PRESET: {
+        int p = a->prog + delta;
+        dw_app_load_program(a, a->bank_sel, p < 0 ? 0 : p >= DW_PROGRAMS ? DW_PROGRAMS - 1 : p);
+        break;
+    }
+    case ENC_SELECT:
+        if (a->page == PAGE_GLOBAL) {
+            int g = a->global_sel + delta;
+            a->global_sel = g < 0 ? 0 : g >= NGLOBAL ? NGLOBAL - 1 : g;
+        } else {
+            int panel = DW_PARAM[a->param].panel ? DW_PARAM[a->param].panel : 11, i;
+            for (i = 0; i < (delta > 0 ? delta : -delta); i++)
+                panel = dw_panel_next(panel, delta);
+            dw_app_select_param(a, dw_param_by_panel(panel));
+        }
+        break;
+    case ENC_ALGO:
+        if (a->page == PAGE_GLOBAL)
+            global_change(a, delta);
+        else
+            dw_app_set_param(a, a->param, a->edit.p[a->param] + delta);
+        break;
+    default:
+        if (enc >= ENC_K1 && enc <= ENC_K4) {
+            int p = KNOB_PARAM[enc - ENC_K1];
+            dw_app_select_param(a, p);
+            dw_app_set_param(a, p, a->edit.p[p] + delta);
+        }
+        break;
+    }
+}
+
+static void page_toggle(dw_app_t *a, int page) { a->page = a->page == page ? PAGE_MAIN : page; }
+
+void dw_app_button(dw_app_t *a, int btn, int down)
+{
+    char t[24];
+    if (!down)
+        return;
+    a->dirty = 1;
+    switch (btn) {
+    case BTN_HOME: a->page = PAGE_MAIN; break;
+    case BTN_EDIT: page_toggle(a, PAGE_GRID); break;
+    case BTN_GLO: page_toggle(a, PAGE_GLOBAL); break;
+    case BTN_ENV:
+        if (a->page == PAGE_ENV)                   /* again: the other envelope */
+            dw_app_select_param(a, a->param >= P_F_ATTACK && a->param <= P_F_VEL ? a->param - P_F_ATTACK + P_A_ATTACK
+                                   : a->param >= P_A_ATTACK && a->param <= P_A_VEL ? a->param - P_A_ATTACK + P_F_ATTACK
+                                   : P_F_ATTACK);
+        else if (!(a->param >= P_F_ATTACK && a->param <= P_A_VEL))
+            dw_app_select_param(a, P_F_ATTACK);
+        a->page = PAGE_ENV;
+        break;
+    case BTN_LFO:
+        a->page = PAGE_MAIN;
+        dw_app_select_param(a, a->param >= P_MG_WAVE && a->param < P_MG_VCF ? a->param + 1 : P_MG_WAVE);
+        break;
+    case BTN_FX:
+        a->page = PAGE_MAIN;
+        dw_app_select_param(a, a->param >= P_DL_TIME && a->param < P_DL_LEVEL ? a->param + 1 : P_DL_TIME);
+        break;
+    case BTN_SEL:
+        dw_app_load_program(a, a->bank_sel ^ 1, a->prog);
+        break;
+    case BTN_SAVE:
+        if (a->page == PAGE_GLOBAL) {
+            int ok = settings_save(a) == 0;
+            dw_app_say(a, ok ? "SETTINGS" : "SAVE", ok ? "SAVED" : "FAILED");
+        } else if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {
+            write_program(a);
+        } else {
+            int n = dw_program_number(a->prog);
+            a->write_armed = a->now ? a->now : 1;
+            dw_strcpy(t, "WRITE TO ", sizeof t);
+            t[9] = (char)('A' + a->bank_sel);
+            t[10] = (char)('0' + n / 10);
+            t[11] = (char)('0' + n % 10);
+            t[12] = '?';
+            t[13] = 0;
+            dw_app_say(a, t, "SAVE AGAIN");
+            a->msg_until = a->now + WRITE_WINDOW_MS;
+        }
+        break;
+    case BTN_ARP:
+        dw_app_set_param(a, P_ASSIGN, (a->edit.p[P_ASSIGN] + 1) & 3);
+        dw_param_text(P_ASSIGN, a->edit.p[P_ASSIGN], t);
+        dw_app_say(a, "KEY ASSIGN", t);
+        break;
+    case BTN_SEQ:
+        if (!a->edited && !a->comparing) {
+            dw_app_say(a, "COMPARE", "NOT EDITED");
+        } else {
+            a->comparing = !a->comparing;
+            push_program(a, a->comparing ? &a->stored : &a->edit);
+            dw_app_say(a, "COMPARE", a->comparing ? "STORED" : "EDITED");
+        }
+        break;
+    case BTN_PLAY:
+        a->hold = !a->hold;
+        push(a, CMD_HOLD, a->hold, 0, 0);
+        dw_app_say(a, "HOLD", a->hold ? "ON" : "OFF");
+        break;
+    case BTN_OCTDN:
+    case BTN_OCTUP: {
+        int o = a->set.octave + (btn == BTN_OCTUP ? 1 : -1);
+        if (o < -2 || o > 2)
+            break;
+        release_keys(a);
+        a->set.octave = (int8_t)o;
+        t[0] = o < 0 ? '-' : '+';
+        t[1] = (char)('0' + (o < 0 ? -o : o));
+        t[2] = 0;
+        dw_app_say(a, "OCTAVE", t);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void dw_app_key(dw_app_t *a, int key, int down, int velocity)
+{
+    uint32_t bit;
+    if (key < 0 || key >= NKEY)
+        return;
+    bit = 1u << key;
+    if (down && !(a->keys & bit)) {
+        int note = KEY_BASE_NOTE + key + 12 * a->set.octave;
+        a->keys |= bit;
+        a->key_note[key] = (int8_t)note;
+        push(a, CMD_NOTE_ON, note, velocity < 1 ? 1 : velocity > 127 ? 127 : velocity, 0);
+    } else if (!down && (a->keys & bit)) {
+        a->keys &= ~bit;
+        push(a, CMD_NOTE_OFF, a->key_note[key], 0, 0);
+    }
+    a->dirty = 1;
+}
+
+void dw_app_midi(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
+{
+    if (st >= 0xF0)
+        return;
+    if (a->set.midi_ch && (st & 0x0F) != a->set.midi_ch - 1)
+        return;
+    if ((st & 0xF0) == 0xC0) {                     /* program change: 0..63 bank A, 64..127 bank B */
+        dw_app_load_program(a, d1 >> 6, d1 & 63);
+        return;
+    }
+    push(a, CMD_MIDI, st, d1, d2);
+}
+
+/* ------------------------------------------------------------------ SysEx (service manual, MIDI implementation) --- */
+static int sysex_short(uint8_t *out, int ch, int code)
+{
+    out[0] = 0xF0;
+    out[1] = 0x42;
+    out[2] = (uint8_t)(0x30 | ch);
+    out[3] = 0x03;
+    if (code < 0) {                                /* DEVICE ID */
+        out[4] = 0xF7;
+        return 5;
+    }
+    out[4] = (uint8_t)code;
+    out[5] = 0xF7;
+    return 6;
+}
+
+int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
+{
+    int ch, i;
+    dw_program_t prog;
+    if (n < 2 || p[0] != 0x42)
+        return -1;
+    ch = p[1] & 0x0F;
+    if (a->set.midi_ch && ch != a->set.midi_ch - 1)   /* omni (0) answers on any channel */
+        return -1;
+    if ((p[1] & 0xF0) == 0x40 && n == 2)           /* DEVICE ID REQUEST */
+        return sysex_short(out, ch, -1);
+    if ((p[1] & 0xF0) != 0x30 || n < 4 || p[2] != 0x03)
+        return -1;
+    switch (p[3]) {
+    case 0x10:                                     /* DATA SAVE REQUEST: the edit buffer out */
+        if (n != 4)
+            return -1;
+        sysex_short(out, ch, 0x40);
+        for (i = 0; i < DW_NPARAM; i++)
+            out[5 + i] = a->edit.p[i];
+        out[5 + DW_NPARAM] = 0xF7;
+        return 6 + DW_NPARAM;
+    case 0x40:                                     /* DATA LOAD: into the edit buffer, the name kept */
+        if (n != 4 + DW_NPARAM)
+            return -1;
+        prog = a->edit;
+        for (i = 0; i < DW_NPARAM; i++)
+            prog.p[i] = p[4 + i];
+        if (!dw_program_valid(&prog)) {
+            dw_app_say(a, "SYSEX", "BAD DATA");
+            return 0;
+        }
+        compare_off(a);
+        a->edit = prog;
+        a->edited = memcmp(a->edit.p, a->stored.p, DW_NPARAM) != 0;
+        a->write_armed = 0;
+        push_program(a, &a->edit);
+        dw_app_say(a, "SYSEX", "LOADED");
+        return 0;
+    case 0x41:                                     /* PARAMETER CHANGE: offset, value */
+        if (n != 6 || p[4] >= DW_NPARAM)
+            return -1;
+        dw_app_set_param(a, p[4], p[5]);
+        return 0;
+    case 0x11:                                     /* WRITE REQUEST: the edit buffer to a program of this bank */
+        if (n != 5 || p[4] >= DW_PROGRAMS)
+            return -1;
+        compare_off(a);
+        a->prog = p[4];
+        a->set.prog = (uint8_t)a->prog;
+        return sysex_short(out, ch, write_program(a) == 0 ? 0x21 : 0x22);
+    default:
+        return -1;
+    }
+}
+
+void dw_app_time(dw_app_t *a, uint32_t ms)
+{
+    a->now = ms;
+    if (a->msg_until && ms >= a->msg_until) {
+        a->msg_until = 0;
+        a->dirty = 1;
+    }
+    if (a->prog_shown_until && ms >= a->prog_shown_until) {
+        a->prog_shown_until = 0;
+        a->dirty = 1;
+    }
+    if (a->write_armed && ms - a->write_armed >= WRITE_WINDOW_MS)
+        a->write_armed = 0;
+}
+
+int dw_app_lit_buttons(const dw_app_t *a)
+{
+    int b = 0, p = a->param;
+    if (a->page == PAGE_MAIN)
+        b |= 1 << BTN_HOME;
+    if (a->page == PAGE_GRID)
+        b |= 1 << BTN_EDIT;
+    if (a->page == PAGE_ENV)
+        b |= 1 << BTN_ENV;
+    if (a->page == PAGE_GLOBAL)
+        b |= 1 << BTN_GLO;
+    if (p >= P_MG_WAVE && p <= P_BEND_VCF)
+        b |= 1 << BTN_LFO;
+    if (p >= P_DL_TIME && p <= P_DL_LEVEL)
+        b |= 1 << BTN_FX;
+    if (a->bank_sel)
+        b |= 1 << BTN_SEL;
+    if (a->edited && (!a->write_armed || (a->now / 150u) & 1u))
+        b |= 1 << BTN_SAVE;
+    if (a->edit.p[P_ASSIGN])
+        b |= 1 << BTN_ARP;
+    if (a->comparing)
+        b |= 1 << BTN_SEQ;
+    if (a->hold)
+        b |= 1 << BTN_PLAY;
+    if (a->set.octave < 0)
+        b |= 1 << BTN_OCTDN;
+    if (a->set.octave > 0)
+        b |= 1 << BTN_OCTUP;
+    return b;
+}
+
+void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
+{
+    int b, h;
+    memset(a, 0, sizeof *a);
+    a->synth = synth;
+    if (store)
+        a->store = *store;
+    a->factory_banks = dw_factory_banks();
+    settings_load(a);
+    for (b = 0; b < 2; b++) {
+        bank_defaults(a, b);
+        for (h = 0; h < 2; h++)
+            bank_half_load(a, b, h);
+    }
+    a->param = P_CUTOFF;
+    push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
+    dw_app_load_program(a, a->set.bank, a->set.prog);
+    a->prog_shown_until = 0;
+    a->dirty = 1;
+}

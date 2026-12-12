@@ -1,0 +1,39 @@
+# The DW-8000's SysEx (service manual, MIDI implementation): build/sim tests/sysex.txt OUT_DIR
+wait 200
+# DEVICE ID REQUEST: F0 42 4n F7 -> DEVICE ID F0 42 3n 03 F7
+sysex 4240
+expect reply_len 5
+expect reply_2 48
+expect reply_3 3
+expect reply_4 247
+# DATA SAVE REQUEST: the edit buffer as 51 bytes after F0 42 30 03 40
+sysex 42300310
+expect reply_len 57
+expect reply_4 64
+expect reply_56 247
+# PARAMETER CHANGE: offset 16 (resonance) to 7
+sysex 423003411007
+expect edited 1
+sysex 42300310
+expect reply_21 7
+# DATA LOAD: all zeros is a valid program
+sysex 42300340000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+sysex 42300310
+expect reply_20 0
+expect reply_21 0
+# DATA LOAD with OSC 1 octave 3 (out of range): refused, the edit buffer kept
+sysex 42300340030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+sysex 42300310
+expect reply_5 0
+# WRITE REQUEST to program 5 (16): WRITE COMPLETED F0 42 30 03 21 F7
+sysex 4230031105
+expect reply_len 6
+expect reply_4 33
+expect program 16
+expect edited 0
+expect store_writes 2
+# not the DW-8000's
+sysex 42300410
+expect reply_len -1
+sysex 43300310
+expect reply_len -1
