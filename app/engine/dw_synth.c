@@ -568,36 +568,27 @@ static void control_tick(dw_synth_t *s)
 }
 
 /* ------------------------------------------------------------------ audio --- */
-static float synth_sample(dw_synth_t *s)
+/* one voice's samples over a stretch (no control tick inside: its pitch, filter and level targets hold), added to
+ * out; it stops where it has fallen silent */
+static void voice_render(dw_synth_t *s, dw_voice_t *v, float *out, int len)
 {
     const uint8_t *p = s->prog.p;
     const uint8_t *waves = s->rom->waves;
-    float g1 = (float)p[P_OSC1_LEVEL] / 31.0f, g2 = (float)p[P_OSC2_LEVEL] / 31.0f, gn, noise, mix = 0.0f;
-    int i, n = p[P_NOISE], ncv;
-    if (s->tick_left <= 0) {
-        control_tick(s);
-        s->tick_left = DW_TICK_SAMPLES;
-    }
-    s->tick_left--;
-    ncv = n == 0 ? 0 : n < 22 ? 4 * n + 19 : 16 * n - 241;   /* 0xEDF7 */
-    gn = (float)(ncv > 255 ? 255 : ncv) / 248.0f;
-    s->noise = s->noise * 1664525u + 1013904223u;
-    noise = (float)(int32_t)s->noise * (1.0f / 2147483648.0f);
-    for (i = 0; i < DW_VOICES; i++) {
-        dw_voice_t *v = &s->v[i];
+    float g1 = (float)p[P_OSC1_LEVEL] / 31.0f, g2 = (float)p[P_OSC2_LEVEL] / 31.0f;
+    int t1 = dw_table_for_pai(v->pai[0]), t2 = dw_table_for_pai(v->pai[1]), j;
+    const uint8_t *tbl1 = waves + (p[P_OSC1_WAVE] & 15) * 8192 + TABLE_OFFSET[t1];
+    const uint8_t *tbl2 = waves + (p[P_OSC2_WAVE] & 15) * 8192 + TABLE_OFFSET[t2];
+    int sh1 = TABLE_SHIFT[t1], sh2 = TABLE_SHIFT[t2];
+    uint32_t ph1 = v->phase[0], ph2 = v->phase[1], inc1 = v->inc[0], inc2 = v->inc[1];
+    for (j = 0; j < len; j++) {
         float u, y;
-        int o;
         if (v->amp < 1e-5f && v->amp_target == 0.0f && v->vca_eg.stage == EG_IDLE)
-            continue;
-        u = 0.0f;
-        for (o = 0; o < 2; o++) {
-            int t = dw_table_for_pai(v->pai[o]);
-            const uint8_t *tbl = waves + (p[o ? P_OSC2_WAVE : P_OSC1_WAVE] & 15) * 8192 + TABLE_OFFSET[t];
-            float x = ((float)tbl[v->phase[o] >> TABLE_SHIFT[t]] - 127.5f) * (1.0f / 127.5f);
-            v->phase[o] += v->inc[o];
-            u += x * (o ? g2 : g1);
-        }
-        u = DRIVE * (u + gn * noise);
+            break;                                 /* (it stays silent: nothing raises it before the next tick) */
+        u = ((float)tbl1[ph1 >> sh1] - 127.5f) * (1.0f / 127.5f) * g1;
+        u += ((float)tbl2[ph2 >> sh2] - 127.5f) * (1.0f / 127.5f) * g2;
+        ph1 += inc1;
+        ph2 += inc2;
+        u = DRIVE * (u + s->seg_noise[j]);
         v->g += (v->g_target - v->g) * SMOOTH;
         if (v->fade) {
             v->fade--;
@@ -606,10 +597,59 @@ static float synth_sample(dw_synth_t *s)
             v->amp += (v->amp_target - v->amp) * SMOOTH;
         }
         y = dw_vcf_step(&v->vcf, u, v->g, v->k);
-        mix += y * v->amp;
+        out[j] += y * v->amp;
     }
-    return mix;
+    v->phase[0] = ph1;
+    v->phase[1] = ph2;
 }
+
+/* every other voice from the first (0: the even ones, 1: the odd ones) over the current stretch */
+static void voices_render(dw_synth_t *s, int first, float *out)
+{
+    int i, len = s->seg_len;
+    for (i = 0; i < len; i++)
+        out[i] = 0.0f;
+    for (i = first; i < DW_VOICES; i += 2)
+        voice_render(s, &s->v[i], out, len);
+}
+
+static void odd_job(void *arg)                     /* on the other core when there is one */
+{
+    dw_synth_t *s = (dw_synth_t *)arg;
+    voices_render(s, 1, s->seg_odd);
+}
+
+/* m engine samples into s->eng: stretches between control ticks, the voices split between the cores */
+static void engine_render(dw_synth_t *s, int m)
+{
+    const uint8_t *p = s->prog.p;
+    int done = 0, i, n = p[P_NOISE], ncv, len, away;
+    float gn;
+    ncv = n == 0 ? 0 : n < 22 ? 4 * n + 19 : 16 * n - 241;   /* 0xEDF7 */
+    gn = (float)(ncv > 255 ? 255 : ncv) / 248.0f;
+    while (done < m) {
+        if (s->tick_left <= 0) {
+            control_tick(s);
+            s->tick_left = DW_TICK_SAMPLES;
+        }
+        len = m - done < s->tick_left ? m - done : s->tick_left;
+        for (i = 0; i < len; i++) {
+            s->noise = s->noise * 1664525u + 1013904223u;
+            s->seg_noise[i] = gn * ((float)(int32_t)s->noise * (1.0f / 2147483648.0f));
+        }
+        s->seg_len = len;
+        away = s->split && s->split->start(odd_job, s);
+        voices_render(s, 0, s->seg_even);
+        if (!away || s->split->wait() != 0)
+            odd_job(s);
+        for (i = 0; i < len; i++)
+            s->eng[done + i] = s->seg_even[i] + s->seg_odd[i];
+        s->tick_left -= len;
+        done += len;
+    }
+}
+
+void dw_synth_split(dw_synth_t *s, const dw_split_t *split) { s->split = split; }
 
 static float delay_process(dw_synth_t *s, float x)
 {
@@ -649,30 +689,41 @@ static float soft_clip(float x)
 
 void dw_synth_render(dw_synth_t *s, float *out, uint32_t n)
 {
-    uint32_t i;
-    for (i = 0; i < n; i++) {
-        float y = 0.0f, f;
-        const float *k0, *k1, *h;
-        int j, ph;
-        s->rs_acc += 500;
-        while (s->rs_acc >= 441) {
-            float x = synth_sample(s);
-            s->rs_acc -= 441;
-            s->rs_pos = (s->rs_pos + 1) & 31;
-            s->rs_hist[s->rs_pos] = s->rs_hist[s->rs_pos + 32] = x;   /* twice: the window never wraps */
+    while (n) {
+        uint32_t c = n < DW_CHUNK ? n : DW_CHUNK, i, e = s->tick_left > 0 ? (uint32_t)s->tick_left : 0u, at;
+        int k = 0;
+        /* the next control tick runs before engine sample e, while output sample at pulls it: the chunk ends before
+         * at, so the delay takes the tick's settings at the sample it always has (at 0: this chunk starts with it,
+         * the one after is a tick's 307 output samples away) */
+        at = (441u * (e + 1u) - s->rs_acc + 499u) / 500u - 1u;
+        if (at > 0u && at < c)
+            c = at;
+        engine_render(s, (int)((s->rs_acc + 500u * c) / 441u));   /* what the resampler takes for these c */
+        for (i = 0; i < c; i++) {
+            float y = 0.0f, f;
+            const float *k0, *k1, *h;
+            int j, ph;
+            s->rs_acc += 500;
+            while (s->rs_acc >= 441) {
+                s->rs_acc -= 441;
+                s->rs_pos = (s->rs_pos + 1) & 31;
+                s->rs_hist[s->rs_pos] = s->rs_hist[s->rs_pos + 32] = s->eng[k++];   /* twice: the window never wraps */
+            }
+            f = (float)s->rs_acc * ((float)RS_PHASES / 441.0f);
+            ph = (int)f;
+            f -= (float)ph;
+            k0 = rs_kernel[ph];
+            k1 = rs_kernel[ph + 1];
+            h = &s->rs_hist[s->rs_pos + 32 - (RS_TAPS - 1)];   /* the 24 newest, oldest first */
+            for (j = 0; j < RS_TAPS; j++)
+                y += h[j] * (k0[j] + (k1[j] - k0[j]) * f);
+            y = delay_process(s, y * OUT_GAIN) * s->volume;   /* MODEL: CC 7 after the delay */
+            y = soft_clip(y);
+            if (dw_fabsf(y) > s->out_peak)
+                s->out_peak = dw_fabsf(y);
+            out[i] = y;
         }
-        f = (float)s->rs_acc * ((float)RS_PHASES / 441.0f);
-        ph = (int)f;
-        f -= (float)ph;
-        k0 = rs_kernel[ph];
-        k1 = rs_kernel[ph + 1];
-        h = &s->rs_hist[s->rs_pos + 32 - (RS_TAPS - 1)];   /* the 24 newest, oldest first */
-        for (j = 0; j < RS_TAPS; j++)
-            y += h[j] * (k0[j] + (k1[j] - k0[j]) * f);
-        y = delay_process(s, y * OUT_GAIN) * s->volume;   /* MODEL: CC 7 after the delay */
-        y = soft_clip(y);
-        if (dw_fabsf(y) > s->out_peak)
-            s->out_peak = dw_fabsf(y);
-        out[i] = y;
+        out += c;
+        n -= c;
     }
 }

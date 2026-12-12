@@ -146,9 +146,30 @@ int app_sysex(const uint8_t *p, uint32_t n)      /* main loop */
 
 void app_panic(void) { dw_synth_panic(&synth); }
 
+/* The second core renders the odd voices (dw_synth_split): eight voices are about 90 % of one core's time, more
+ * than its budget once the envelopes' ticks land in the same block */
+static void (*core2_fn)(void *);
+static void *core2_arg;
+static void core2_job(uint32_t unused)
+{
+    (void)unused;
+    core2_fn(core2_arg);
+}
+static int core2_start(void (*fn)(void *), void *arg)
+{
+    if (!plat_cpu2_on())
+        return 0;
+    core2_fn = fn;
+    core2_arg = arg;
+    return plat_cpu2_run(core2_job, 0);
+}
+static int core2_wait(void) { return plat_cpu2_wait(); }
+static const dw_split_t CORE2 = {core2_start, core2_wait};
+
 static void start(void)
 {
     dw_synth_init(&synth, find_rom(), delay_line);
+    dw_synth_split(&synth, &CORE2);
     dw_app_init(&dw, &synth, &STORE);
     no_rom = 0;
 }
@@ -156,6 +177,7 @@ static void start(void)
 void app_init(void)
 {
     rl_init(&loader, &FLASH);
+    plat_cpu2_set(1);                        /* (or one core: the render does it all, core2_start answering 0) */
     start();
 }
 

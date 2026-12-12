@@ -224,6 +224,66 @@ static void test_no_click_on_steal(void)
     CHECK(synth.v[1].amp > 0.6f * before, "shed: still %.0f%% after 1 ms", 100.0f * synth.v[1].amp / before);
 }
 
+/* the odd voices on another core: the job handed over and run at the wait (the other core's order), or dropped
+ * there (run here): the same sound as one core */
+static void (*later_fn)(void *);
+static void *later_arg;
+static int drop_job;
+static int later_start(void (*fn)(void *), void *arg)
+{
+    later_fn = fn;
+    later_arg = arg;
+    return 1;
+}
+static int later_wait(void)
+{
+    if (drop_job)
+        return -1;
+    later_fn(later_arg);
+    return 0;
+}
+
+static void render_split(const dw_split_t *split, int dropped, uint32_t step, float *out, uint32_t n)
+{
+    dw_program_t p;
+    int k;
+    dw_synth_init(&synth, &rom, delay_line);
+    dw_synth_split(&synth, split);
+    drop_job = dropped;
+    dw_program_init(&p);
+    p.p[P_DL_LEVEL] = 15;                          /* the delay: its settings change at the ticks */
+    p.p[P_DL_FEEDBACK] = 10;
+    p.p[P_DL_MOD_INT] = 20;
+    dw_synth_program(&synth, &p);
+    for (k = 0; k < 8; k++)
+        dw_synth_note_on(&synth, 40 + 5 * k, 100);
+    for (k = 0; k < (int)n; k += (int)step)        /* blocks that do not line up with the ticks */
+        render(out + k, (int)(n - (uint32_t)k < step ? n - (uint32_t)k : step));
+}
+
+static void test_split(void)
+{
+    static float one[8820], two[8820], drop[8820], each[8820];
+    static const dw_split_t later = {later_start, later_wait};
+    float worst = 0.0f, worst_drop = 0.0f, worst_each = 0.0f;
+    int i;
+    render_split(0, 0, 300, one, 8820);
+    render_split(&later, 0, 300, two, 8820);
+    render_split(&later, 1, 300, drop, 8820);
+    render_split(0, 0, 1, each, 8820);              /* a sample at a time: the ticks where the samples are pulled */
+    for (i = 0; i < 8820; i++) {
+        if (dw_fabsf(one[i] - two[i]) > worst)
+            worst = dw_fabsf(one[i] - two[i]);
+        if (dw_fabsf(one[i] - drop[i]) > worst_drop)
+            worst_drop = dw_fabsf(one[i] - drop[i]);
+        if (dw_fabsf(one[i] - each[i]) > worst_each)
+            worst_each = dw_fabsf(one[i] - each[i]);
+    }
+    CHECK(worst_each == 0.0f, "blocks of 300 and of 1 the same (%g)", worst_each);
+    CHECK(worst == 0.0f, "split: the same as one core (%g)", worst);
+    CHECK(worst_drop == 0.0f, "split, the job dropped: the same as one core (%g)", worst_drop);
+}
+
 static void test_voice_assign(void)
 {
     static float buf[4410];
@@ -491,6 +551,7 @@ int main(void)
     test_synth_pitch_and_level();
     test_voice_assign();
     test_no_click_on_steal();
+    test_split();
     test_glide_autobend_unison();
     test_hold();
     test_midi_map();

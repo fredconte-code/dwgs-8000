@@ -115,12 +115,16 @@ The public build's image is 280 KB, 128 KiB of it the own waves: 3.7 KiB of the 
 116 KiB of the 336 KiB pool (the delay line and the voices). Bluetooth MIDI is fm1-base's own stack
 (`ble_stack = "own"`), so no whole AC79 SDK checkout is needed.
 
+The render runs on both cores (`cpu2 = true`): the second renders the odd voices. Measured on the FM-1 at 360 MHz,
+eight voices of A25 under the sequencer take at most 41 % of the block's time (one core: 103 %, with voices shed and
+blocks lost); the filter is about 400 cycles a voice a sample. A unit whose second core misreads falls back to one core
+(`cpu2_fallback = true`), where eight voices exceed the budget and the oldest is shed.
+
 A public build must not carry Korg data: build it in a tree without `build/gen/dw_data_gen.c` (written only by
 `build_host.sh` with `DW8000_DATA` set); the build then plays only loaded ROMs. The identity is `FM-1_26683` ("CONTE" on a phone's keys) plus the version.
 
 ## Open items
 
-- Measure the render's CPU load on the FM-1 (on the host, 8 voices take 0.5 % of one core).
 - The delay's time law needs the µPD65010's behaviour or a recording with known settings; the vibrato depth needs
   the clock circuit's CV-to-frequency curve.
 - Calibrate the VCF against the factory recordings.

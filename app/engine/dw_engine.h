@@ -134,6 +134,17 @@ typedef struct {
     uint8_t vcf_out, vca_out;  /* the last EG output bytes (screen) */
 } dw_voice_t;
 
+/* A part of the render on another core (the app's: the FM-1's second): start returns 1 when fn(arg) runs there, 0
+ * when it does not (the engine then runs it itself); wait returns 0 once it is done, anything else when it was
+ * dropped (run here then) */
+typedef struct {
+    int (*start)(void (*fn)(void *), void *arg);
+    int (*wait)(void);
+} dw_split_t;
+
+#define DW_CHUNK 128           /* output samples rendered together */
+#define DW_ENG_MAX 148         /* their engine samples, at most (440 + 500 x DW_CHUNK) / 441 */
+
 typedef struct {
     const dw_rom_t *rom;
     dw_program_t prog;         /* the edit buffer */
@@ -173,6 +184,11 @@ typedef struct {
     uint32_t dl_len, dl_pos;
     float dl_time, dl_time_target, dl_lp, dl_fb, dl_level;
     float out_peak;
+    /* a stretch of engine samples between control ticks: the noise, then the even voices' and the odd voices' mix
+     * (the odd ones on the other core when there is one) */
+    const dw_split_t *split;
+    int seg_len;
+    float seg_noise[DW_ENG_MAX], seg_even[DW_ENG_MAX], seg_odd[DW_ENG_MAX], eng[DW_ENG_MAX];
 } dw_synth_t;
 
 #define DW_DELAY_MAX 24576u    /* 557 ms at 44.1 kHz: the delay's 512 ms and its modulation */
@@ -187,4 +203,5 @@ void dw_synth_panic(dw_synth_t *s);
 void dw_synth_shed(dw_synth_t *s);                            /* silence the oldest sounding voice (CPU overload) */
 void dw_synth_midi(dw_synth_t *s, uint8_t status, uint8_t d1, uint8_t d2);
 void dw_synth_render(dw_synth_t *s, float *out, uint32_t n);   /* n mono samples at DW_OUT_RATE */
+void dw_synth_split(dw_synth_t *s, const dw_split_t *split);   /* the odd voices on another core (0: none); after init */
 int dw_synth_voices_on(const dw_synth_t *s);

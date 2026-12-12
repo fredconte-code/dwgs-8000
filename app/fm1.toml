@@ -14,6 +14,8 @@ include = ["engine", "ui", "build/gen"]
 words = "words.tsv"
 ble = true                       # Bluetooth MIDI in and out
 ble_stack = "own"                # fm1-base's own stack: no JieLi Bluetooth library, no whole AC79 SDK checkout
+cpu2 = true                      # the second core renders the odd voices
+cpu2_fallback = true             # a unit whose second core misreads: one core (voices shed under load), not restarts
 # the site and firmware.json (a release refuses until these are set)
 tagline = "a DWGS synthesizer for the FM-1, with waves of its own or the ROMs of your own DW-8000"
 repo = "https://github.com/fredconte-code/dwgs-8000"
