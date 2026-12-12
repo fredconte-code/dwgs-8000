@@ -101,3 +101,15 @@ key 0 0
 
 # the boot screen (ui/splash.c): drawn without errors
 splash splash.png 3
+# GLOBAL's STEREO: on by default, off with ALGO down
+press GLO
+expect mono 0
+turn SELECT -9
+turn SELECT 5
+turn ALGO -1
+wait 20
+expect mono 1
+turn ALGO 1
+wait 20
+expect mono 0
+press HOME

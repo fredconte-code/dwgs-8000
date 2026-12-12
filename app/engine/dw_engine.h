@@ -183,6 +183,7 @@ typedef struct {
     int16_t *dl_buf;           /* the delay line, DW_DELAY_MAX samples at DW_OUT_RATE (the app's memory) */
     uint32_t dl_len, dl_pos;
     float dl_time, dl_time_target, dl_lp, dl_fb, dl_level;
+    float dl_time_r, dl_time_target_r, dl_lp_r;   /* stereo: the right channel's tap (dw_synth_render_lr) */
     float out_peak;
     /* a stretch of engine samples between control ticks: the noise, then the even voices' and the odd voices' mix
      * (the odd ones on the other core when there is one) */
@@ -203,5 +204,8 @@ void dw_synth_panic(dw_synth_t *s);
 void dw_synth_shed(dw_synth_t *s);                            /* silence the oldest sounding voice (CPU overload) */
 void dw_synth_midi(dw_synth_t *s, uint8_t status, uint8_t d1, uint8_t d2);
 void dw_synth_render(dw_synth_t *s, float *out, uint32_t n);   /* n mono samples at DW_OUT_RATE */
+/* in stereo: left the DW-8000's own output, right the same with the delay read at a second tap (its modulation the
+ * other way, a little later); r 0: mono into l, as dw_synth_render */
+void dw_synth_render_lr(dw_synth_t *s, float *l, float *r, uint32_t n);
 void dw_synth_split(dw_synth_t *s, const dw_split_t *split);   /* the odd voices on another core (0: none); after init */
 int dw_synth_voices_on(const dw_synth_t *s);

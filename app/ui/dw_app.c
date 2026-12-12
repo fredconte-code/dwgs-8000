@@ -113,7 +113,7 @@ void dw_app_midi_audio(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
     dw_synth_midi(a->synth, st, d1, d2);
 }
 
-void dw_app_audio(dw_app_t *a, float *out, uint32_t n)
+void dw_app_audio(dw_app_t *a, float *out, float *right, uint32_t n)
 {
     dw_synth_t *s = a->synth;
     while (a->q_tail != a->q_head) {
@@ -137,12 +137,15 @@ void dw_app_audio(dw_app_t *a, float *out, uint32_t n)
             break;
         case CMD_SEQ_CFG: seq_cfg(&a->seq, c.a, c.b); break;
         case CMD_SEQ_OCTAVE: seq_octave(&a->seq, c.a - 1); break;
+        case CMD_MONO: a->mono_audio = c.a; break;
         default: break;
         }
     }
     seq_run(&a->seq, n, a->arp.cfg.bpm);
     arp_run(&a->arp, n);
-    dw_synth_render(s, out, n);
+    dw_synth_render_lr(s, out, a->mono_audio ? 0 : right, n);
+    if (right && a->mono_audio)
+        memcpy(right, out, n * sizeof *out);
 }
 
 /* ------------------------------------------------------------------ store --- */
@@ -317,6 +320,7 @@ static void global_change(dw_app_t *a, int delta)
         int t = a->set.tune + delta;
         a->set.tune = (int8_t)(t < -31 ? -31 : t > 31 ? 31 : t);
         push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
+    push(a, CMD_MONO, a->set.mono, 0, 0);
         break;
     }
     case GLOBAL_MIDI_CH: {
@@ -331,6 +335,10 @@ static void global_change(dw_app_t *a, int delta)
     }
     case GLOBAL_ASSIGN:
         dw_app_set_param(a, P_ASSIGN, a->edit.p[P_ASSIGN] + delta);
+        break;
+    case GLOBAL_STEREO:                            /* ALGO up on, down off */
+        a->set.mono = delta < 0;
+        push(a, CMD_MONO, a->set.mono, 0, 0);
         break;
     case GLOBAL_RESTORE:                           /* ALGO up B, down A */
         a->restore_bank = delta > 0;

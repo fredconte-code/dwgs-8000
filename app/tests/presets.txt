@@ -26,7 +26,7 @@ reboot
 expect bank_own 63
 # GLOBAL's RESTORE BANK: SAVE twice brings bank A back, the written program gone, after a restart too
 press GLO
-turn SELECT 5
+turn SELECT 6
 turn ALGO -1
 press SAVE
 wait 20
@@ -46,7 +46,7 @@ press SAVE
 wait 20
 expect bank_own 63
 press GLO
-turn SELECT 5
+turn SELECT 6
 turn ALGO 1
 press SAVE
 press SAVE

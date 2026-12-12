@@ -18,6 +18,7 @@
 #define VIBRATO_SEMITONES 1.2f         /* MODEL: the clock modulator's swing for the MG CV's full +-64, fitted to the
                                           factory recordings (rea.md: vibrato depth) */
 #define DELAY_MAX_MS 512.0f            /* service manual: delay 4..512 ms */
+#define STEREO_LAG_MS 10.0f            /* the right tap's lag, at most */
 #define DL_SCALE 16384.0f              /* the delay line in int16: +-2 full scale */
 #define SMOOTH 0.04f                   /* the CV hold capacitors: ~0.5 ms at 50 kHz */
 /* MODEL: a voice taken while it still sounds (its envelope restarts from 0 at the next tick) or shed: for the next
@@ -457,6 +458,12 @@ static void delay_tick(dw_synth_t *s)              /* 0xEFA6 and the slot-16 tai
      * (the service manual's test programs 16 and 17), so FACTOR fills the octave below each TIME step */
     ms = DELAY_MAX_MS * dw_exp2f((float)p[P_DL_TIME] - 7.0f - (float)cv / 120.0f);
     s->dl_time_target = ms * 0.001f * DW_OUT_RATE;
+    /* STEREO (not the DW-8000's): the right channel's tap, its modulation the other way and half its time later, at
+     * most 10 ms (the echoes keep their rhythm; a chorus turns stereo) */
+    cv = (((255 - hi) * (p[P_DL_MOD_INT] * 4)) >> 8) + base;
+    ms = DELAY_MAX_MS * dw_exp2f((float)p[P_DL_TIME] - 7.0f - (float)cv / 120.0f);
+    ms += ms * 0.5f < STEREO_LAG_MS ? ms * 0.5f : STEREO_LAG_MS;
+    s->dl_time_target_r = ms * 0.001f * DW_OUT_RATE;
     /* feedback (0xF011) and level (0xF023): TC9154AP attenuation from table 0xFFAD */
     s->dl_fb = DW_DELAY_FB_MAX * dw_delay_gain(s->rom, p[P_DL_FEEDBACK]);
     s->dl_level = dw_delay_gain(s->rom, p[P_DL_LEVEL]);
@@ -651,6 +658,33 @@ static void engine_render(dw_synth_t *s, int m)
 
 void dw_synth_split(dw_synth_t *s, const dw_split_t *split) { s->split = split; }
 
+/* the delay line read t samples back (t clamped, linear between samples); before this sample's write */
+static float delay_read(const dw_synth_t *s, float t)
+{
+    float frac, a, b;
+    uint32_t i0;
+    int32_t r;
+    t = t < 2.0f ? 2.0f : t > DW_DELAY_MAX - 2 ? DW_DELAY_MAX - 2 : t;
+    i0 = (uint32_t)t;
+    frac = t - (float)i0;
+    r = (int32_t)s->dl_pos - (int32_t)i0;
+    if (r < 0)
+        r += DW_DELAY_MAX;
+    a = (float)s->dl_buf[r] * (1.0f / DL_SCALE);
+    b = (float)s->dl_buf[r == 0 ? DW_DELAY_MAX - 1 : r - 1] * (1.0f / DL_SCALE);
+    return a + (b - a) * frac;
+}
+
+/* the right channel's wet signal, read before delay_process writes this sample */
+static float delay_right(dw_synth_t *s)
+{
+    if (!s->dl_buf)
+        return 0.0f;
+    s->dl_time_r += (s->dl_time_target_r - s->dl_time_r) * 0.0005f;
+    s->dl_lp_r += (delay_read(s, s->dl_time_r) - s->dl_lp_r) * 0.55f;
+    return s->dl_lp_r * s->dl_level;
+}
+
 static float delay_process(dw_synth_t *s, float x)
 {
     float t, frac, a, b, wet, fb, lvl, w;
@@ -687,7 +721,9 @@ static float soft_clip(float x)
     return x - x * x * x * (4.0f / 27.0f);
 }
 
-void dw_synth_render(dw_synth_t *s, float *out, uint32_t n)
+void dw_synth_render(dw_synth_t *s, float *out, uint32_t n) { dw_synth_render_lr(s, out, 0, n); }
+
+void dw_synth_render_lr(dw_synth_t *s, float *out, float *right, uint32_t n)
 {
     while (n) {
         uint32_t c = n < DW_CHUNK ? n : DW_CHUNK, i, e = s->tick_left > 0 ? (uint32_t)s->tick_left : 0u, at;
@@ -717,13 +753,22 @@ void dw_synth_render(dw_synth_t *s, float *out, uint32_t n)
             h = &s->rs_hist[s->rs_pos + 32 - (RS_TAPS - 1)];   /* the 24 newest, oldest first */
             for (j = 0; j < RS_TAPS; j++)
                 y += h[j] * (k0[j] + (k1[j] - k0[j]) * f);
-            y = delay_process(s, y * OUT_GAIN) * s->volume;   /* MODEL: CC 7 after the delay */
+            y *= OUT_GAIN;
+            if (right) {
+                float yr = soft_clip((y + delay_right(s)) * s->volume);
+                if (dw_fabsf(yr) > s->out_peak)
+                    s->out_peak = dw_fabsf(yr);
+                right[i] = yr;
+            }
+            y = delay_process(s, y) * s->volume;   /* MODEL: CC 7 after the delay */
             y = soft_clip(y);
             if (dw_fabsf(y) > s->out_peak)
                 s->out_peak = dw_fabsf(y);
             out[i] = y;
         }
         out += c;
+        if (right)
+            right += c;
         n -= c;
     }
 }

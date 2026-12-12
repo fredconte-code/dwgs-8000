@@ -17,7 +17,7 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 #define KEY_BASE_NOTE 53
 
 enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, NPAGE };
-enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, GLOBAL_RESTORE, NGLOBAL };
+enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, GLOBAL_STEREO, GLOBAL_RESTORE, NGLOBAL };
 enum { ARPF_MODE, ARPF_RANGE, ARPF_TEMPO, ARPF_DIV, ARPF_GATE, ARPF_LATCH, NARPF };   /* the ARP page's rows */
 /* the SEQ page: a row a track, then the clock row; a track's fields (K1..K4), the clock row's (K1..K3) */
 enum { SEQF_STEPS, SEQF_PULSES, SEQF_ROTATE, SEQF_NOTE, NSEQF };
@@ -41,11 +41,12 @@ typedef struct {
     int8_t octave;
     arp_cfg_t arp;             /* the arpeggiator's settings (it starts off); its bpm is the instrument's tempo */
     seq_cfg_t seq;             /* the sequencer's pattern (it starts stopped) */
-    uint8_t rsv[3];
+    uint8_t mono;              /* 1: GLOBAL's STEREO off (0, the default: the delay's echoes spread) */
+    uint8_t rsv[2];
 } dw_settings_t;
 
 enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
-       CMD_ARP_CFG, CMD_SEQ_ON, CMD_SEQ_CFG, CMD_SEQ_OCTAVE };
+       CMD_ARP_CFG, CMD_SEQ_ON, CMD_SEQ_CFG, CMD_SEQ_OCTAVE, CMD_MONO };
 typedef struct {
     uint8_t type, a, b, c;
 } dw_cmd_t;
@@ -64,7 +65,8 @@ typedef struct {
     int arp_on, seq_on;        /* the UI's view; the arpeggiator and the sequencer themselves are the audio thread's */
     int edited, comparing, hold;
     uint32_t write_armed;      /* SAVE pressed once: the time; 0 none */
-    int restore_bank;          /* GLOBAL's RESTORE BANK: the bank SAVE twice restores (0 A, 1 B) */
+    int restore_bank;
+    int mono_audio;            /* the audio thread's copy of set.mono (CMD_MONO) */          /* GLOBAL's RESTORE BANK: the bank SAVE twice restores (0 A, 1 B) */
     uint32_t now;              /* ms */
     char msg[2][24];
     uint32_t msg_until;
@@ -93,7 +95,8 @@ void dw_app_midi_audio(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);
 /* a DW-8000 SysEx frame (p: the bytes between F0 and F7). Returns the reply's length written to out (F0 .. F7, at most
  * DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is not the DW-8000's or not on its channel */
 int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
-void dw_app_audio(dw_app_t *a, float *out, uint32_t n);                 /* the audio thread: the queue, then render */
+void dw_app_audio(dw_app_t *a, float *out, float *right, uint32_t n);  /* the audio thread: the queue, then render
+                                                                        * (right 0: mono into out) */
 void dw_app_say(dw_app_t *a, const char *l1, const char *l2);
 void dw_app_select_param(dw_app_t *a, int param);
 void dw_app_set_param(dw_app_t *a, int param, int value);

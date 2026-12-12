@@ -16,7 +16,7 @@
 static dw_synth_t synth;
 static dw_app_t dw;
 static int16_t delay_line[DW_DELAY_MAX] PLAT_POOL;
-static float render_buf[APP_BLOCK];
+static float render_buf[APP_BLOCK], render_right[APP_BLOCK];
 static int no_rom;                       /* no ROM to play: one loading (ui/romload.c) */
 static volatile int32_t midi_program = -1;   /* a program change from MIDI in, for the main loop */
 static uint32_t beam_t0;                 /* the power-on beam's start (plat_ms) */
@@ -94,11 +94,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         return;
     }
     midi_in();
-    dw_app_audio(&dw, render_buf, n);
+    dw_app_audio(&dw, render_buf, render_right, n);
     for (i = 0; i < n; i++) {
-        int32_t s = (int32_t)(render_buf[i] * gain);
-        lr[2 * i] = s;
-        lr[2 * i + 1] = s;
+        lr[2 * i] = (int32_t)(render_buf[i] * gain);
+        lr[2 * i + 1] = (int32_t)(render_right[i] * gain);
     }
 }
 

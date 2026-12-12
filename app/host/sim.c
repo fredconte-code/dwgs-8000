@@ -20,7 +20,8 @@
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
  *                         rom_same_as_build (the flash's ROM and the build's data the same), arp_on, arp_note
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
- *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, bank_own (bank A's
+ *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, mono (STEREO off, as the audio
+ *                         thread has it), bank_own (bank A's
  *                         programs that are the own bank's, dw_presets.c)
  */
 #include <math.h>
@@ -132,7 +133,7 @@ static void run_ms(uint32_t ms)
     uint32_t end = now_ms + ms;
     static float buf[BLOCK];
     while (now_ms < end) {
-        dw_app_audio(&app, buf, BLOCK);
+        dw_app_audio(&app, buf, 0, BLOCK);
         if (recording) {
             uint32_t i;
             if (rec_n + BLOCK > rec_cap) {
@@ -207,6 +208,8 @@ static int expect(const char *what, int want, int line)
         got = app.seq.key;
     else if (!strcmp(what, "seq_octave"))
         got = app.seq.octave;
+    else if (!strcmp(what, "mono"))
+        got = app.mono_audio;
     else if (!strcmp(what, "bank_own")) {
         int i;
         for (i = got = 0; i < DW_PROGRAMS; i++)

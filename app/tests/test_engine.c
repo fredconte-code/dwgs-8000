@@ -284,6 +284,57 @@ static void test_split(void)
     CHECK(worst_drop == 0.0f, "split, the job dropped: the same as one core (%g)", worst_drop);
 }
 
+/* STEREO: the left channel is the mono output; with the delay off the right is the same; with it on, the right's
+ * first echo comes half the time later, at most 10 ms */
+static void stereo_take(int level, int stereo, float *l, float *r, uint32_t n)
+{
+    dw_program_t p;
+    dw_synth_init(&synth, &rom, delay_line);
+    dw_program_init(&p);
+    p.p[P_A_DECAY] = 8;                            /* a short blip: its echoes stand apart */
+    p.p[P_A_SUSTAIN] = 0;
+    p.p[P_A_RELEASE] = 0;
+    p.p[P_DL_TIME] = 6;                            /* 128 ms */
+    p.p[P_DL_FACTOR] = 0;
+    p.p[P_DL_FEEDBACK] = 0;
+    p.p[P_DL_LEVEL] = (uint8_t)level;
+    dw_synth_program(&synth, &p);
+    dw_synth_render_lr(&synth, l, stereo ? r : 0, 4410);   /* the delay's clock settles */
+    dw_synth_note_on(&synth, 60, 127);
+    dw_synth_render_lr(&synth, l, stereo ? r : 0, n);
+}
+
+static int onset(const float *x, const float *dry, uint32_t from, uint32_t n)
+{
+    uint32_t i;
+    for (i = from; i < n; i++)
+        if (dw_fabsf(x[i] - dry[i]) > 0.002f)
+            return (int)i;
+    return -1;
+}
+
+static void test_stereo(void)
+{
+    static float mono[13230], dry[13230], l[13230], r[13230];
+    float worst = 0.0f;
+    int i, lag;
+    stereo_take(15, 0, mono, 0, 13230);
+    stereo_take(15, 1, l, r, 13230);
+    for (i = 0; i < 13230; i++)
+        if (dw_fabsf(mono[i] - l[i]) > worst)
+            worst = dw_fabsf(mono[i] - l[i]);
+    CHECK(worst == 0.0f, "stereo: the left channel is the mono output (%g)", worst);
+    stereo_take(0, 1, l, r, 13230);
+    for (i = 0, worst = 0.0f; i < 13230; i++)
+        if (dw_fabsf(l[i] - r[i]) > worst)
+            worst = dw_fabsf(l[i] - r[i]);
+    CHECK(worst < 0.001f, "stereo, no delay: both channels the same but the level's -66 dB floor (%g)", worst);
+    stereo_take(0, 0, dry, 0, 13230);
+    stereo_take(15, 1, l, r, 13230);
+    lag = onset(r, dry, 2205, 13230) - onset(l, dry, 2205, 13230);
+    CHECK(lag > 400 && lag < 480, "stereo: the right echo 10 ms after the left (%d samples)", lag);
+}
+
 static void test_voice_assign(void)
 {
     static float buf[4410];
@@ -552,6 +603,7 @@ int main(void)
     test_voice_assign();
     test_no_click_on_steal();
     test_split();
+    test_stereo();
     test_glide_autobend_unison();
     test_hold();
     test_midi_map();

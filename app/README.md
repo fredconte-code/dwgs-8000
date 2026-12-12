@@ -55,7 +55,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | REC | COMPARE: the stored program against the edit |
 | ARP | The arpeggiator: on, with its page (mode UP, DOWN, UP-DOWN, ORDER, RANDOM; range 1-4 octaves; tempo 40-240 BPM, or MIDI clock when it comes; division 1/4 to 1/32 with triplets; gate; latch). ARP again on its page turns it off; SAVE there keeps its settings. Keys and MIDI notes play it (`ui/arp.c`) |
 | PLAY | Starts and stops the Euclidean sequencer (lit while it runs) |
-| GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too), restore bank (ALGO chooses A or B, SAVE twice: the programs written to that bank erased, the build's bank back) |
+| GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too), stereo (on by default: the dry sound in the middle, the delay's echoes spread, the right channel's tap modulated the other way and up to 10 ms later; off: the DW-8000's mono, the same on both sides), restore bank (ALGO chooses A or B, SAVE twice: the programs written to that bank erased, the build's bank back) |
 | MIDI | As the DW-8000's MIDI implementation (service manual): notes (folded into 24..108), pitch bend, CC 1 (OSC MG) and CC 2 (VCF MG) at 5 bits, CC 7 volume, CC 64 hold, CC 65 portamento, aftertouch at 6 bits (poly pressure taken as the highest), program change (0..63 bank A, 64..127 bank B: the DW-8000 folds 64..127 onto 0..63) |
 | SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; and the ROM loader's (`ui/romload.h`) |
 | Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`); the boot screen stays 1.5 s longer, the keys already playing |
@@ -118,7 +118,7 @@ The public build's image is 280 KB, 128 KiB of it the own waves: 3.7 KiB of the 
 (`ble_stack = "own"`), so no whole AC79 SDK checkout is needed.
 
 The render runs on both cores (`cpu2 = true`): the second renders the odd voices. Measured on the FM-1 at 360 MHz,
-eight voices of A25 under the sequencer take at most 41 % of the block's time (one core: 103 %, with voices shed and
+eight voices of A25 under the sequencer take at most 41 % of the block's time (A11 with STEREO on, 43 %) (one core: 103 %, with voices shed and
 blocks lost); the filter is about 400 cycles a voice a sample. A unit whose second core misreads falls back to one core
 (`cpu2_fallback = true`), where eight voices exceed the budget and the oldest is shed.
 
