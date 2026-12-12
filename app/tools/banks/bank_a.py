@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Conte Audio Lab
-"""Bank A: CARPENTER. John Carpenter's scores and the synthesizer records of the 1980s: pulsing bass ostinatos,
-detuned brass, string machines, bells in long echoes, sync leads."""
+"""Bank A: NIGHT SCORE. The horror and science-fiction film scores and the synthesizer records of the 1980s: pulsing
+bass ostinatos, detuned brass, string machines, bells in long echoes, sync leads."""
 from __future__ import annotations
 
 from preset_kit import (
@@ -26,11 +26,11 @@ from preset_kit import (
     P,
 )
 
-TITLE = "CARPENTER"
+TITLE = "NIGHT SCORE"
 
 BANK = [
 
-    # 11..18: the Carpenter palette
+    # 11..18: the night-score palette
     # 11 the opener: two saws an octave apart, detuned, a slow filter swell under a modulated echo; huge in low chords
     P("NIGHT STALKER", o1=(0, SAW, 31), o2=(1, SAW, 31, 0, 3), vcf=(21, 9, 2, 0, 30),
       fe=(15, 23, 18, 26, 12, 21, 4), ae=(3, 31, 31, 31, 31, 22, 2), mg=(0, 3, 0, 0, 2),

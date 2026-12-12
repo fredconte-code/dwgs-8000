@@ -17,12 +17,12 @@ ble_stack = "own"                # fm1-base's own stack: no JieLi Bluetooth libr
 cpu2 = true                      # the second core renders the odd voices
 cpu2_fallback = true             # a unit whose second core misreads: one core (voices shed under load), not restarts
 # the site and firmware.json (a release refuses until these are set)
-tagline = "a DWGS synthesizer for the FM-1, with waves of its own or the ROMs of your own DW-8000"
+tagline = "a DWGS synthesizer for the FM-1: 512 programs of its own, an arpeggiator, a sequencer and chord mode"
 repo = "https://github.com/fredconte-code/dwgs-8000"
 licence = "GPL-3.0-only"
 credits = "Built on fm1-base (MPL-2.0)."
 author = "Conte Audio Lab"
-description = "An eight-voice DWGS synthesizer after the Korg DW-8000: the OS's envelopes and pitch maths, sixteen DWGS waves of its own or those of your own DW-8000's ROMs, a model of the NJM2069 filter, the digital delay, and the original panel numbering on the FM-1's screen."
+description = "An eight-voice DWGS synthesizer after the Korg DW-8000: sixteen waves of its own (or your own DW-8000's ROMs), the OS's envelopes and pitch maths, a model of the NJM2069 filter, a stereo digital delay and the panel's numbering. Eight banks of 64 programs of its own, an arpeggiator, a Euclidean sequencer, chord mode, and a Web MIDI editor that follows the panel."
 tags = ["synth"]
 install = "https://fredconte-code.github.io/dwgs-8000/#install"
 site = "https://fredconte-code.github.io/dwgs-8000/"
