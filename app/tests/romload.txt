@@ -32,11 +32,10 @@ expect peak_db_min -40
 key 12 0
 reboot
 expect rom_flash 1
-# removed: DWGS-8000's own ROM plays at once, and after a restart
+# removed: the build's ROM plays at once (DWGS-8000's own; a developer's built-in ROMs), and after a restart
 sysexfile build/test-out/rom-remove.syx
 expect rl_code 0
 expect rom_flash 0
-expect rom_korg 0
 key 12 100
 wav romload-own.wav
 wait 300

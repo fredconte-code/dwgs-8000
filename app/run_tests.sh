@@ -7,9 +7,11 @@ cd "$(dirname "$0")"
 run() {
     ./build/test_engine
     ./build/test_beam
+    ./build/test_arp
     mkdir -p build/test-out
     ./build/sim tests/basic.txt build/test-out
     ./build/sim tests/sysex.txt build/test-out
+    ./build/sim tests/arp.txt build/test-out
     node tests/rom_frames.mjs build/test-out
     ./build/sim tests/romload.txt build/test-out
 }

@@ -6,7 +6,7 @@
 
 #include "dw_data.h"
 
-#define SETTINGS_MAGIC 0x44575331u     /* "DWS1" */
+#define SETTINGS_MAGIC 0x44575332u     /* "DWS2": with the arpeggiator's settings */
 #define BANK_MAGIC 0x44574231u         /* "DWB1" */
 #define HALF (DW_PROGRAMS / 2)
 #define WRITE_WINDOW_MS 3000u
@@ -36,6 +36,57 @@ static void push_program(dw_app_t *a, const dw_program_t *p)
         push(a, CMD_PARAM, i, p->p[i], 0);
 }
 
+/* ------------------------------------------------------------------ audio thread --- */
+static void arp_emit(void *ctx, int note, int velocity)
+{
+    dw_synth_t *s = ctx;
+    if (velocity)
+        dw_synth_note_on(s, note, velocity);
+    else
+        dw_synth_note_off(s, note);
+}
+
+static void note_route(dw_app_t *a, int note, int velocity)   /* velocity 0: off */
+{
+    if (a->arp.on)
+        arp_note(&a->arp, note, velocity);
+    else
+        arp_emit(a->synth, note, velocity);
+}
+
+static void arp_cfg(arp_t *r, int field, int v)
+{
+    switch (field) {
+    case ARPF_MODE: r->cfg.mode = (uint8_t)v; break;
+    case ARPF_RANGE: r->cfg.range = (uint8_t)v; break;
+    case ARPF_TEMPO: r->cfg.bpm = (uint8_t)v; break;
+    case ARPF_DIV: r->cfg.div = (uint8_t)v; break;
+    case ARPF_GATE: r->cfg.gate = (uint8_t)v; break;
+    default: arp_set_latch(r, v); break;
+    }
+}
+
+void dw_app_midi_audio(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
+{
+    switch (st >= 0xF0 ? st : st & 0xF0) {
+    case 0xF8: arp_clock(&a->arp); return;
+    case 0xFA:
+    case 0xFB: arp_start(&a->arp); return;
+    case 0xFC: arp_stop(&a->arp); return;
+    case 0x90: note_route(a, d1, d2); return;
+    case 0x80: note_route(a, d1, 0); return;
+    case 0xB0:
+        if (d1 == 120 || d1 == 123)                /* all sound off, all notes off */
+            arp_clear(&a->arp);
+        break;
+    default:
+        if (st >= 0xF0)
+            return;
+        break;
+    }
+    dw_synth_midi(a->synth, st, d1, d2);
+}
+
 void dw_app_audio(dw_app_t *a, float *out, uint32_t n)
 {
     dw_synth_t *s = a->synth;
@@ -43,17 +94,20 @@ void dw_app_audio(dw_app_t *a, float *out, uint32_t n)
         dw_cmd_t c = a->q[a->q_tail];
         a->q_tail = (a->q_tail + 1) % DW_CMDQ;
         switch (c.type) {
-        case CMD_NOTE_ON: dw_synth_note_on(s, c.a, c.b); break;
-        case CMD_NOTE_OFF: dw_synth_note_off(s, c.a); break;
+        case CMD_NOTE_ON: note_route(a, c.a, c.b); break;
+        case CMD_NOTE_OFF: note_route(a, c.a, 0); break;
         case CMD_PARAM: dw_synth_param(s, c.a, c.b); break;
-        case CMD_MIDI: dw_synth_midi(s, c.a, c.b, c.c); break;
+        case CMD_MIDI: dw_app_midi_audio(a, c.a, c.b, c.c); break;
         case CMD_TUNE: s->tune = c.a; break;
-        case CMD_ALL_OFF: dw_synth_all_off(s); break;
-        case CMD_PANIC: dw_synth_panic(s); break;
+        case CMD_ALL_OFF: arp_clear(&a->arp); dw_synth_all_off(s); break;
+        case CMD_PANIC: arp_clear(&a->arp); dw_synth_panic(s); break;
         case CMD_HOLD: dw_synth_midi(s, 0xB0, 64, c.a ? 127 : 0); break;
+        case CMD_ARP_ON: arp_set_on(&a->arp, c.a); break;
+        case CMD_ARP_CFG: arp_cfg(&a->arp, c.a, c.b); break;
         default: break;
         }
     }
+    arp_run(&a->arp, n);
     dw_synth_render(s, out, n);
 }
 
@@ -99,6 +153,7 @@ static void settings_defaults(dw_settings_t *s)
 {
     memset(s, 0, sizeof *s);
     s->magic = SETTINGS_MAGIC;
+    arp_defaults(&s->arp);
 }
 
 static void settings_load(dw_app_t *a)
@@ -106,7 +161,7 @@ static void settings_load(dw_app_t *a)
     dw_settings_t *s = &a->set;
     if (!a->store.load || a->store.load(STORE_SETTINGS, s, sizeof *s) != (int)sizeof *s || s->magic != SETTINGS_MAGIC
         || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank > 1
-        || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2)
+        || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp))
         settings_defaults(s);
 }
 
@@ -224,6 +279,33 @@ static void global_change(dw_app_t *a, int delta)
     a->dirty = 1;
 }
 
+/* the arpeggiator: on with the ARP page; the UI's settings, and the audio thread's copy through the queue */
+static void arp_switch(dw_app_t *a, int on)
+{
+    release_keys(a);                               /* what sounds now ends first: no note left on either side */
+    push(a, CMD_ALL_OFF, 0, 0, 0);
+    a->arp_on = on;
+    push(a, CMD_ARP_ON, on, 0, 0);
+    dw_app_say(a, "ARP", on ? "ON" : "OFF");
+}
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static void arp_change(dw_app_t *a, int delta)
+{
+    arp_cfg_t *c = &a->set.arp;
+    int v;
+    switch (a->arp_sel) {
+    case ARPF_MODE: v = c->mode = (uint8_t)clampi(c->mode + delta, 0, ARP_NMODE - 1); break;
+    case ARPF_RANGE: v = c->range = (uint8_t)clampi(c->range + delta, 1, ARP_RANGE_MAX); break;
+    case ARPF_TEMPO: v = c->bpm = (uint8_t)clampi(c->bpm + delta, ARP_BPM_MIN, ARP_BPM_MAX); break;
+    case ARPF_DIV: v = c->div = (uint8_t)clampi(c->div + delta, 0, ARP_NDIV - 1); break;
+    case ARPF_GATE: v = c->gate = (uint8_t)clampi(c->gate + 5 * delta, ARP_GATE_MIN, ARP_GATE_MAX); break;
+    default: v = c->latch = delta > 0; break;
+    }
+    push(a, CMD_ARP_CFG, a->arp_sel, v, 0);
+}
+
 void dw_app_enc(dw_app_t *a, int enc, int delta)
 {
     if (!delta)
@@ -239,6 +321,8 @@ void dw_app_enc(dw_app_t *a, int enc, int delta)
         if (a->page == PAGE_GLOBAL) {
             int g = a->global_sel + delta;
             a->global_sel = g < 0 ? 0 : g >= NGLOBAL ? NGLOBAL - 1 : g;
+        } else if (a->page == PAGE_ARP) {
+            a->arp_sel = clampi(a->arp_sel + delta, 0, NARPF - 1);
         } else {
             int panel = DW_PARAM[a->param].panel ? DW_PARAM[a->param].panel : 11, i;
             for (i = 0; i < (delta > 0 ? delta : -delta); i++)
@@ -249,6 +333,8 @@ void dw_app_enc(dw_app_t *a, int enc, int delta)
     case ENC_ALGO:
         if (a->page == PAGE_GLOBAL)
             global_change(a, delta);
+        else if (a->page == PAGE_ARP)
+            arp_change(a, delta);
         else
             dw_app_set_param(a, a->param, a->edit.p[a->param] + delta);
         break;
@@ -295,7 +381,7 @@ void dw_app_button(dw_app_t *a, int btn, int down)
         dw_app_load_program(a, a->bank_sel ^ 1, a->prog);
         break;
     case BTN_SAVE:
-        if (a->page == PAGE_GLOBAL) {
+        if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP) {
             int ok = settings_save(a) == 0;
             dw_app_say(a, ok ? "SETTINGS" : "SAVE", ok ? "SAVED" : "FAILED");
         } else if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {
@@ -313,10 +399,16 @@ void dw_app_button(dw_app_t *a, int btn, int down)
             a->msg_until = a->now + WRITE_WINDOW_MS;
         }
         break;
-    case BTN_ARP:
-        dw_app_set_param(a, P_ASSIGN, (a->edit.p[P_ASSIGN] + 1) & 3);
-        dw_param_text(P_ASSIGN, a->edit.p[P_ASSIGN], t);
-        dw_app_say(a, "KEY ASSIGN", t);
+    case BTN_ARP:                                  /* on, with its page; on its page, off; elsewhere, its page */
+        if (!a->arp_on) {
+            arp_switch(a, 1);
+            a->page = PAGE_ARP;
+        } else if (a->page == PAGE_ARP) {
+            arp_switch(a, 0);
+            a->page = PAGE_MAIN;
+        } else {
+            a->page = PAGE_ARP;
+        }
         break;
     case BTN_SEQ:
         if (!a->edited && !a->comparing) {
@@ -370,6 +462,10 @@ void dw_app_key(dw_app_t *a, int key, int down, int velocity)
 
 void dw_app_midi(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
 {
+    if (st == 0xF8 || st == 0xFA || st == 0xFB || st == 0xFC) {   /* MIDI clock and transport: the arpeggiator's */
+        push(a, CMD_MIDI, st, 0, 0);
+        return;
+    }
     if (st >= 0xF0)
         return;
     if (a->set.midi_ch && (st & 0x0F) != a->set.midi_ch - 1)
@@ -479,6 +575,8 @@ int dw_app_lit_buttons(const dw_app_t *a)
         b |= 1 << BTN_ENV;
     if (a->page == PAGE_GLOBAL)
         b |= 1 << BTN_GLO;
+    if (a->arp_on)
+        b |= 1 << BTN_ARP;
     if (p >= P_MG_WAVE && p <= P_BEND_VCF)
         b |= 1 << BTN_LFO;
     if (p >= P_DL_TIME && p <= P_DL_LEVEL)
@@ -487,8 +585,6 @@ int dw_app_lit_buttons(const dw_app_t *a)
         b |= 1 << BTN_SEL;
     if (a->edited && (!a->write_armed || (a->now / 150u) & 1u))
         b |= 1 << BTN_SAVE;
-    if (a->edit.p[P_ASSIGN])
-        b |= 1 << BTN_ARP;
     if (a->comparing)
         b |= 1 << BTN_SEQ;
     if (a->hold)
@@ -509,6 +605,8 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
         a->store = *store;
     a->factory_banks = dw_factory_banks();
     settings_load(a);
+    arp_init(&a->arp, arp_emit, synth);
+    a->arp.cfg = a->set.arp;
     for (b = 0; b < 2; b++) {
         bank_defaults(a, b);
         for (h = 0; h < 2; h++)

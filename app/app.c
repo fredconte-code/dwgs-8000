@@ -67,6 +67,10 @@ static void midi_in(void)                /* audio interrupt */
     int port;
     while (plat_midi_in(&pkt, &port)) {
         uint8_t st = (uint8_t)(pkt >> 8), d1 = (uint8_t)(pkt >> 16 & 0x7F), d2 = (uint8_t)(pkt >> 24 & 0x7F);
+        if (st == 0xF8 || st == 0xFA || st == 0xFB || st == 0xFC) {   /* clock and transport: the arpeggiator's */
+            dw_app_midi_audio(&dw, st, 0, 0);
+            continue;
+        }
         if (st >= 0xF0 || st < 0x80)
             continue;
         if (dw.set.midi_ch && (st & 0x0F) != dw.set.midi_ch - 1u)
@@ -74,7 +78,7 @@ static void midi_in(void)                /* audio interrupt */
         if ((st & 0xF0) == 0xC0)
             midi_program = d1;
         else
-            dw_synth_midi(&synth, st, d1, d2);
+            dw_app_midi_audio(&dw, st, d1, d2);   /* notes through the arpeggiator when it is on */
     }
 }
 

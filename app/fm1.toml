@@ -7,7 +7,7 @@ usb_product = "DWGS-8000"
 title = "DWGS-8000"             # the name hubs show (else usb_manufacturer)
 # the engine and the screens: separate units, the engine at -O2 (the audio path), the screens and data at -Os
 o2 = ["engine/dw_core.c", "engine/dw_synth.c", "engine/dw_params.c", "engine/dw_data_select.c", "engine/dw_waves.c",
-      "engine/dw_tables.c", "ui/gfx.c",
+      "engine/dw_tables.c", "ui/gfx.c", "ui/arp.c",
       "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]
 os = ["engine/dw_params.c", "engine/dw_data_select.c", "engine/dw_waves.c", "engine/dw_tables.c", "ui/gfx.c", "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]
 include = ["engine", "ui", "build/gen"]

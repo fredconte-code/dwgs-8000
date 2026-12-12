@@ -11,7 +11,7 @@ mkdir -p "$OUT"
 rm -f "$OUT"/*.o
 FLAGS="-O2 -std=c99 -Wall -Wextra -Werror=implicit-function-declaration -ffreestanding -nostdlibinc
        -fno-stack-protector -fno-builtin -Iengine -Iui"
-for f in engine/dw_core.c engine/dw_params.c engine/dw_synth.c engine/dw_waves.c engine/dw_tables.c engine/dw_data_none.c ui/gfx.c ui/ui.c ui/dw_app.c ui/splash.c ui/beam.c ui/romload.c; do
+for f in engine/dw_core.c engine/dw_params.c engine/dw_synth.c engine/dw_waves.c engine/dw_tables.c engine/dw_data_none.c ui/gfx.c ui/ui.c ui/dw_app.c ui/arp.c ui/splash.c ui/beam.c ui/romload.c; do
     $CC $FLAGS -c "$f" -o "$OUT/$(basename "$f" .c).o"
 done
 nm -g "$OUT"/*.o | awk '$2 ~ /^[TDBSC]$/ { print $3 }' | sort -u > "$OUT/defined"

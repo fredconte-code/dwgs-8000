@@ -1,0 +1,70 @@
+# The arpeggiator (ui/arp.c) through the instrument: build/sim tests/arp.txt OUT_DIR
+wait 100
+expect arp_on 0
+# ARP: on, with its page
+press ARP
+expect arp_on 1
+expect page 4
+shot arp.png 2
+# a chord on the keys: one note at a time, the lowest first
+key 7 100
+key 11 100
+key 14 100
+wait 20
+expect arp_note 60
+expect voices 1
+wav arp.wav
+wait 1000
+wavstop
+expect peak_db_min -40
+# LATCH off: letting go stops it
+key 7 0
+key 11 0
+key 14 0
+wait 50
+expect arp_note -1
+# MIDI notes play it too
+midi 90 3C 64
+wait 20
+expect arp_note 60
+midi 80 3C 00
+wait 50
+expect arp_note -1
+# LATCH on (SELECT to its row, ALGO up): the chord plays on without the keys
+turn SELECT 5
+turn ALGO 1
+key 7 100
+key 11 100
+wait 20
+key 7 0
+key 11 0
+wait 500
+expect arp_on 1
+# MIDI clock: followed, shown on the page as the tempo
+midi F8 00 00
+wait 10
+midi F8 00 00
+wait 10
+expect arp_ext 1
+shot arp-clock.png 2
+wait 800
+expect arp_ext 0
+# away from its page, ARP shows it again; on its page it turns it off and the latched chord stops
+press HOME
+press ARP
+expect page 4
+expect arp_on 1
+press ARP
+expect arp_on 0
+expect page 0
+wait 50
+expect arp_note -1
+# off: the keys play chords again (once the arpeggio's release tails are gone)
+wait 3000
+expect voices 0
+key 7 100
+key 11 100
+wait 50
+expect voices 2
+key 7 0
+key 11 0

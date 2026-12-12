@@ -7,6 +7,7 @@
  * GRID    every parameter by its panel number, as the DW-8000's printed parameter chart
  * ENV     both envelopes large, with their seven settings
  * GLOBAL  master tune, MIDI channel, velocity curve, key assign
+ * ARP     the arpeggiator: mode, range, tempo (or MIDI clock's), division, gate, latch
  *
  * ui_prepare computes the curves once a frame; ui_draw then draws any band of rows. */
 #include "ui.h"
@@ -730,6 +731,63 @@ static void page_global(const dw_app_t *a)
     }
 }
 
+static void arp_value(const dw_app_t *a, int field, char *t)
+{
+    static const char *const MODE[ARP_NMODE] = {"UP", "DOWN", "UP-DOWN", "ORDER", "RANDOM"};
+    static const char *const DIV[ARP_NDIV] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
+    const arp_cfg_t *c = &a->set.arp;
+    switch (field) {
+    case ARPF_MODE: dw_strcpy(t, MODE[c->mode], 24); break;
+    case ARPF_RANGE:
+        int_text(c->range, t);
+        cat(t, c->range == 1 ? " OCTAVE" : " OCTAVES");
+        break;
+    case ARPF_TEMPO:
+        if (a->arp.ext) {
+            dw_strcpy(t, "MIDI CLOCK", 24);
+        } else {
+            int_text(c->bpm, t);
+            cat(t, " BPM");
+        }
+        break;
+    case ARPF_DIV: dw_strcpy(t, DIV[c->div], 24); break;
+    case ARPF_GATE:
+        int_text(c->gate, t);
+        cat(t, "%");
+        break;
+    default: dw_strcpy(t, c->latch ? "ON" : "OFF", 24); break;
+    }
+}
+
+static void page_arp(const dw_app_t *a)
+{
+    static const char *const NAME[NARPF] = {"MODE", "RANGE", "TEMPO", "DIVISION", "GATE", "LATCH"};
+    int i;
+    char t[24];
+    header(a, a->arp_on ? "ARP  ON" : "ARP  OFF");
+    for (i = 0; i < NARPF; i++) {
+        int y = 22 + i * 28, sel = i == a->arp_sel;
+        if (!gfx_band_hits(y, 24))
+            continue;
+        gfx_rect(4, y, 232, 24, sel ? C_PANEL2 : C_PANEL);
+        if (sel)
+            gfx_rect(4, y, 3, 24, C_BLUE);
+        gfx_text(14, y + 9, NAME[i], sel ? C_TEXT : C_GREY, 1);
+        arp_value(a, i, t);
+        gfx_text_right(228, y + 5, t, C_ORANGE, 2);
+    }
+    if (gfx_band_hits(194, 46)) {
+        if (a->msg_until) {
+            gfx_text(10, 206, a->msg[0], C_TEXT, 2);
+            gfx_text(10, 224, a->msg[1], C_BLUE, 1);
+        } else {
+            gfx_text(10, 198, "SELECT: ITEM   ALGO: VALUE", C_DIM, 1);
+            gfx_text(10, 212, "ARP AGAIN: OFF   SAVE: KEEP IT", C_DIM, 1);
+            gfx_text(10, 226, "KEYS AND MIDI NOTES PLAY IT", C_DIM, 1);
+        }
+    }
+}
+
 void ui_draw(const dw_app_t *a, uint16_t *px, int y0, int h)
 {
     int i;
@@ -740,6 +798,7 @@ void ui_draw(const dw_app_t *a, uint16_t *px, int y0, int h)
     case PAGE_GRID: page_grid(a); break;
     case PAGE_ENV: page_env(a); break;
     case PAGE_GLOBAL: page_global(a); break;
+    case PAGE_ARP: page_arp(a); break;
     default: page_main(a); break;
     }
 }

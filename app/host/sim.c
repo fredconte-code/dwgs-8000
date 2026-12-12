@@ -18,7 +18,8 @@
  *   expect WHAT N         program (11..88), bank (0/1), param (panel number), value, page, edited, comparing,
  *                         voices (sounding), peak_db_min (since the last wav), store_writes, rl_code (the ROM
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
- *                         rom_same_as_build (the flash's ROM and the build's data the same)
+ *                         rom_same_as_build (the flash's ROM and the build's data the same), arp_on, arp_note
+ *                         (the note the arpeggiator plays, -1 none), arp_ext (following MIDI clock)
  */
 #include <math.h>
 #include <stddef.h>
@@ -191,6 +192,12 @@ static int expect(const char *what, int want, int line)
         got = app.comparing;
     else if (!strcmp(what, "voices"))
         got = dw_synth_voices_on(&synth);
+    else if (!strcmp(what, "arp_on"))
+        got = app.arp_on;
+    else if (!strcmp(what, "arp_note"))
+        got = app.arp.sounding;
+    else if (!strcmp(what, "arp_ext"))
+        got = app.arp.ext;
     else if (!strcmp(what, "store_writes"))
         got = store_writes;
     else if (!strcmp(what, "reply_len"))           /* the last SysEx reply: its length, then byte K as reply_K */

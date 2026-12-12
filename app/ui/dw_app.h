@@ -5,6 +5,7 @@
 #pragma once
 #include <stdint.h>
 
+#include "arp.h"
 #include "dw_engine.h"
 
 /* the FM-1's controls (fm1-base plat.h order) */
@@ -14,8 +15,9 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 #define NKEY 27                /* F3 .. G5 */
 #define KEY_BASE_NOTE 53
 
-enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, NPAGE };
+enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, NPAGE };
 enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, NGLOBAL };
+enum { ARPF_MODE, ARPF_RANGE, ARPF_TEMPO, ARPF_DIV, ARPF_GATE, ARPF_LATCH, NARPF };   /* the ARP page's rows */
 
 /* the store's objects: each bank in two halves (an object holds 3840 bytes), then the settings */
 enum { STORE_BANK_A0, STORE_BANK_A1, STORE_BANK_B0, STORE_BANK_B1, STORE_SETTINGS, NSTORE };
@@ -32,10 +34,12 @@ typedef struct {
     int8_t velocity;           /* the keys' velocity curve, -5..+5 */
     uint8_t bank, prog;        /* the last program played */
     int8_t octave;
-    uint8_t rsv[2];
+    arp_cfg_t arp;             /* the arpeggiator's settings (it starts off) */
+    uint8_t rsv[3];
 } dw_settings_t;
 
-enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD };
+enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
+       CMD_ARP_CFG };
 typedef struct {
     uint8_t type, a, b, c;
 } dw_cmd_t;
@@ -50,7 +54,8 @@ typedef struct {
     dw_settings_t set;
     int bank_sel, prog;        /* 0/1, 0..63 */
     int param;                 /* the selected parameter (index) */
-    int page, global_sel;
+    int page, global_sel, arp_sel;
+    int arp_on;                /* the UI's view; the arpeggiator itself (arp) is the audio thread's */
     int edited, comparing, hold;
     uint32_t write_armed;      /* SAVE pressed once: the time; 0 none */
     uint32_t now;              /* ms */
@@ -61,6 +66,7 @@ typedef struct {
     int8_t key_note[NKEY];
     int dirty;                 /* the screen needs a redraw */
     int factory_banks;
+    arp_t arp;
     /* audio-thread queue */
     dw_cmd_t q[DW_CMDQ];
     volatile uint32_t q_head, q_tail;
@@ -72,6 +78,9 @@ void dw_app_enc(dw_app_t *a, int enc, int delta);
 void dw_app_button(dw_app_t *a, int btn, int down);
 void dw_app_key(dw_app_t *a, int key, int down, int velocity);
 void dw_app_midi(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);   /* MIDI in (any thread that owns the UI) */
+/* MIDI in on the audio thread, the channel already checked: notes (to the arpeggiator when it is on), the other
+ * performance messages, and MIDI clock, start, continue and stop for the arpeggiator */
+void dw_app_midi_audio(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);
 #define DW_SYSEX_DUMP 57u      /* F0 42 3n 03 40, 51 bytes, F7 */
 /* a DW-8000 SysEx frame (p: the bytes between F0 and F7). Returns the reply's length written to out (F0 .. F7, at most
  * DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is not the DW-8000's or not on its channel */

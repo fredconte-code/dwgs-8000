@@ -17,9 +17,10 @@ if [ -n "$DW8000_DATA" ]; then
 fi
 FLAGS="-O2 -std=c99 -Wall -Wextra -Wshadow -ffp-contract=off -Iengine -Iui -Ihost"
 ENGINE="engine/dw_core.c engine/dw_params.c engine/dw_synth.c engine/dw_waves.c engine/dw_tables.c"
-UI="ui/gfx.c ui/dw_app.c ui/ui.c ui/splash.c ui/beam.c ui/romload.c"
+UI="ui/gfx.c ui/dw_app.c ui/arp.c ui/ui.c ui/splash.c ui/beam.c ui/romload.c"
 $CC $FLAGS -o build/sim host/sim.c host/hostio.c $ENGINE $UI $DATA -lm
 $CC $FLAGS -o build/render host/render.c host/hostio.c $ENGINE $DATA -lm
 $CC $FLAGS -o build/test_engine tests/test_engine.c $ENGINE engine/dw_data_none.c -lm
 $CC $FLAGS -o build/test_beam tests/test_beam.c ui/beam.c
-echo "built: build/sim build/render build/test_engine build/test_beam ($DATA)"
+$CC $FLAGS -o build/test_arp tests/test_arp.c ui/arp.c
+echo "built: build/sim build/render build/test_engine build/test_beam build/test_arp ($DATA)"
