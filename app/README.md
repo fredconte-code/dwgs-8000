@@ -76,7 +76,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 
 Korg data (wave ROMs, OS tables, factory programs) never enters the repository. The firmware plays the ROMs the
 player loads into the flash (`ui/romload.c`: the OS ROM and the four wave ROMs, 148 KiB at 0x97000, checked by CRC-32
-and by the OS ROM's tables), and without them it plays its own (`engine/dw_waves.c`, `engine/dw_tables.c`). For
+and by the OS ROM's tables), and without them it plays its own (`engine/dw_waves.c`, `engine/dw_tables.c`); the page can remove them again. For
 development, `tools/gen_data.py` can
 also build a developer's own ROMs and factory banks in (`build/gen/dw_data_gen.c`, which git ignores); a loaded ROM
 takes precedence.

@@ -32,6 +32,22 @@ expect peak_db_min -40
 key 12 0
 reboot
 expect rom_flash 1
+# removed: DWGS-8000's own ROM plays at once, and after a restart
+sysexfile build/test-out/rom-remove.syx
+expect rl_code 0
+expect rom_flash 0
+expect rom_korg 0
+key 12 100
+wav romload-own.wav
+wait 300
+wavstop
+expect peak_db_min -40
+key 12 0
+reboot
+expect rom_flash 0
+# loaded again
+sysexfile build/test-out/rom-ok.syx
+expect rom_flash 1
 # a damaged byte in the waves: the CRC no longer matches, so no ROM
 flashpoke 0x9000 5A
 reboot

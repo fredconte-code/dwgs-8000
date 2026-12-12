@@ -438,6 +438,29 @@ async function loadRoms() {
   }
 }
 
+async function removeRoms() {
+  if (!confirm("Remove the DW-8000 ROMs from the FM-1? It goes back to its own waves; your programs stay.")) return;
+  if (!midi.output) {
+    if (midi.access) await hello(); else await connect();
+    if (!midi.output) { status("rom-remove-status", `Not connected: ${$("link-text").textContent}`, "bad"); return; }
+  }
+  busy = true;
+  $("rom-remove").disabled = true;
+  try {
+    send(R.removeFrame());
+    const r = await expect((b) => R.parseReply(b), 4000);
+    if (!r || r.code !== 0) throw new Error(r ? r.text : "no answer: is DWGS-8000 0.2 or newer running?");
+    status("rom-remove-status", "Removed: the FM-1 plays its own waves", "ok");
+    link("on", "DWGS-8000 connected · own waves (no DW-8000 ROMs loaded)");
+    setTimeout(sync, 500);
+  } catch (e) {
+    status("rom-remove-status", `Not removed: ${e.message}`, "bad");
+  } finally {
+    busy = false;
+    $("rom-remove").disabled = false;
+  }
+}
+
 function status(id, text, kind = "") {
   $(id).textContent = text;
   $(id).className = `status ${kind}`;
@@ -559,6 +582,7 @@ function wire() {
   dropZone($("drop"), addRomFiles);
   dropZone($("syx-drop"), (files) => readPresets(files[0]));
   $("rom-load").onclick = loadRoms;
+  $("rom-remove").onclick = removeRoms;
   $("syx-file").onchange = (e) => readPresets(e.target.files[0]);
   $("syx-send").onclick = sendPresets;
   $("bak-go").onclick = backup;

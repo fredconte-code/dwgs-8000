@@ -108,7 +108,7 @@ static int loader_sysex(const uint8_t *p, uint32_t n)
     int ev, r = rl_sysex(&loader, p, n, reply + 1, &ev);
     if (r < 0)
         return 0;
-    if (ev == RL_EV_STOP) {
+    if (ev == RL_EV_STOP || ev == RL_EV_REMOVED) {
         no_rom = 1;                          /* (the render reads no wave from here on) */
         dw_synth_panic(&synth);
         load_shown = ~0u;
@@ -116,7 +116,7 @@ static int loader_sysex(const uint8_t *p, uint32_t n)
     reply[0] = 0xF0;
     reply[1 + r] = 0xF7;
     plat_sysex_send(reply, (uint32_t)r + 2u);
-    if (ev == RL_EV_LOADED || (no_rom && !loader.receiving)) {   /* loaded, or failed: what the flash holds now */
+    if (ev == RL_EV_LOADED || (no_rom && !loader.receiving)) {   /* loaded, removed or failed: what the flash holds */
         rom_looked = 0;
         start();
         screen_reset();

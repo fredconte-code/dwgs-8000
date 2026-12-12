@@ -96,6 +96,7 @@ export const dataFrame = (p, off) => {
 };
 export const endFrame = (p) => frame([0x03, ...num7(crc32(p), 5)]);
 export const statusFrame = () => frame([0x04]);
+export const removeFrame = () => frame([0x05]);
 
 // every frame of a load, in order (the page sends them one at a time, each after the last one's answer)
 export function* frames(p) {

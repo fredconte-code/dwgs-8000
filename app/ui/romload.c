@@ -204,6 +204,14 @@ int rl_sysex(rl_t *r, const uint8_t *p, uint32_t n, uint8_t *out, int *ev)
         dw_rom_t tmp;
         return reply(out, RL_OK, (uint32_t)rl_rom(r->fl, &tmp));
     }
+    case 0x05:                                     /* remove: without its head the rest is no ROM (rl_rom) */
+        if (n != 4)
+            return reply(out, RL_BAD_FRAME, 0);
+        r->receiving = 0;
+        if (r->fl->erase(0))
+            return reply(out, RL_FLASH, 0);
+        *ev = RL_EV_REMOVED;
+        return reply(out, RL_OK, 0);
     default:
         return reply(out, RL_BAD_FRAME, 0);
     }

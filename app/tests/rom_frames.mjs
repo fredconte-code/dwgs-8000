@@ -62,6 +62,7 @@ if (osPath) {
   notDw.fill(0, 0, R.OS_LEN);                        // no tables: sent anyway (the page would refuse it)
   save("rom-notdw.syx", [...R.frames(notDw)]);
   save("rom-status.syx", [R.statusFrame()]);
+  save("rom-remove.syx", [R.removeFrame()]);
 
   // the page reads a saved load back: whole, damaged and cut
   const join = (fs) => Uint8Array.from(fs.flatMap((f) => [...f]));

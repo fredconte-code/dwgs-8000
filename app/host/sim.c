@@ -234,7 +234,7 @@ static void sysex_frame(const uint8_t *p, uint32_t n)
         return;
     }
     rl_code = out[4];
-    if (ev == RL_EV_LOADED) {
+    if (ev == RL_EV_LOADED || ev == RL_EV_REMOVED) {
         choose_rom();
         boot();
     }

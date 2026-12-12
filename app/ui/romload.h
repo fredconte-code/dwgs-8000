@@ -12,6 +12,7 @@
  *   02 OFF*4 N*2 DATA        N payload bytes (at most RL_CHUNK) at OFF, in order, 7 bytes packed in 8
  *   03 CRC*5                 end: the payload's CRC-32 (zlib's); checked against the flash, then the head written
  *   04                       status
+ *   05                       remove: the head erased, so no ROM in the flash (DWGS-8000's own plays again)
  * Each answered with 7D 44 47 7F CODE ARG*4: RL_OK and the next offset wanted (begin, data), or an error. */
 #pragma once
 #include <stdint.h>
@@ -28,7 +29,7 @@
 #define RL_REPLY 9u
 
 enum { RL_OK, RL_BAD_FRAME, RL_OUT_OF_ORDER, RL_FLASH, RL_CRC, RL_NOT_DW8000, RL_SIZE_WRONG, RL_IDLE_NOW };
-enum { RL_EV_NONE, RL_EV_STOP, RL_EV_LOADED };   /* what the app must do after a frame */
+enum { RL_EV_NONE, RL_EV_STOP, RL_EV_LOADED, RL_EV_REMOVED };   /* what the app must do after a frame */
 
 /* the region, offsets from its start: read in place (0: unreadable), a 4 KiB sector erased, bytes written (0 = done) */
 typedef struct {
@@ -46,7 +47,8 @@ typedef struct {
 void rl_init(rl_t *r, const rl_flash_t *fl);
 /* a SysEx frame (the bytes between F0 and F7): -1 not a loader frame; else its answer's length in out (RL_REPLY
  * bytes, F0 and F7 not included), and *ev what the app must do: RL_EV_STOP stop reading the ROM before the next frame
- * (the flash is about to change), RL_EV_LOADED a new ROM is in (rl_rom) */
+ * (the flash is about to change), RL_EV_LOADED a new ROM is in (rl_rom), RL_EV_REMOVED the ROM is gone (only its head
+ * sector was erased: the waves the engine reads in place are still there until the next load) */
 int rl_sysex(rl_t *r, const uint8_t *p, uint32_t n, uint8_t *out, int *ev);
 /* the ROM in the flash as the engine's tables, the waves read in place: 1, or 0 none (or torn, or not a DW-8000's) */
 int rl_rom(const rl_flash_t *fl, dw_rom_t *rom);
