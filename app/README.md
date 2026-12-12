@@ -21,7 +21,7 @@ loaded ROMs and programs: load them again after coming back. All tests pass in t
 
 | Part | Source |
 |---|---|
-| Programs | DWGS-8000's own banks (`tools/banks/`, 64 programs each): A CARPENTER (John Carpenter's palette and the synthesizer records of the 1980s) and B RAIN CITY (polysynth brass and pads of science-fiction scores, the Berlin school, Italo and synthwave) built in when there is no factory bank; C SYNTH POP, D AMBIENT, E TRANCE, F DARKWAVE, G HOUSE and H STUDIO on the page's Banks tab, which installs any of the eight into any bank. A program written there replaces it until GLO's RESTORE BANK brings the bank back (A and B as built in; C..H as the init program). A newly installed firmware starts on A11 |
+| Programs | DWGS-8000's own eight banks (`tools/banks/`, 64 programs each), all built in: A CARPENTER (John Carpenter's palette and the synthesizer records of the 1980s), B RAIN CITY (polysynth brass and pads of science-fiction scores, the Berlin school, Italo and synthwave), C SYNTH POP, D AMBIENT, E TRANCE, F DARKWAVE, G HOUSE and H STUDIO (A and B give way to the factory banks when the build has them). A program written there replaces it until GLO's RESTORE BANK brings the bank back; the page's Banks tab installs any of the eight into any bank. A newly installed firmware starts on A11 |
 | Without the user's ROMs | DWGS-8000's own ROM: sixteen band-limited waves in the DWGS format (`tools/gen_waves.py`) and tables of its own design in the OS's formats (`tools/gen_tables.py`: equal temperament, envelope, MG, autobend and portamento times) |
 | Waves | The user's four wave ROMs (or the own waves), played as the DWGS chip plays them: 50 kHz, 18-bit phase, the octave table from the frequency word's top bit, 8-bit samples, zero-order hold |
 | Pitch, octaves, interval, detune, bend, master tune | The OS v13 routines (`0xED64`, `0xE063`) and tables (`0xF950`, `0xFF9C`, `0xFFA6`) |
@@ -42,7 +42,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 |---|---|
 | Keys | Play (velocity from the keys' sensing); OCT- / OCT+ shift by octaves |
 | PRESET | Program 11..88 in the current bank |
-| SEL | The bank: eight of 64 programs, A..H (the factory banks in A and B when built with them, else the own banks A and B; C..H start as the init program). A tap, the next bank (H then A); held, PRESET chooses it. The program number is kept. Only the bank playing is in RAM: a change reads it from the flash |
+| SEL | The bank: eight of 64 programs, A..H (the own banks, with the factory banks in A and B when built with them). A tap, the next bank (H then A); held, PRESET chooses it. The program number is kept. Only the bank playing is in RAM: a change reads it from the flash |
 | SELECT | Parameter, by the DW-8000's numbers (11..83) |
 | ALGO | The selected parameter's value |
 | K1 K2 K3 K4 | Cutoff, resonance, VCF EG intensity, delay level |
@@ -72,7 +72,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`, `test_chord.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `chord.txt`, `tell.txt`, `romload.txt`, `presets.txt`, `banks.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
 | `tools/gen_waves.py`, `tools/gen_tables.py` | Write the own ROM's waves and tables as C (`engine/dw_waves.c`, `engine/dw_tables.c`) |
 | `tools/banks/`, `tools/preset_kit.py` | The own banks, `bank_a.py`..`bank_h.py`: each program as the init program with its changes (the shorthand in `preset_kit.py`), and what the sound is after |
-| `tools/gen_presets.py` | Checks the banks and writes A and B as C (`engine/dw_presets.c`) and all eight as JSON for the page (`web/banks/`): `cd tools && python3 gen_presets.py ../engine/dw_presets.c ../web/banks` |
+| `tools/gen_presets.py` | Checks the banks and writes them as C (`engine/dw_presets.c`) and as JSON for the page (`web/banks/`): `cd tools && python3 gen_presets.py ../engine/dw_presets.c ../web/banks` |
 | `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |
 | `tools/tape_bank.py` | Decodes a DW-8000 tape dump (WAV) into its 64 programs, as JSON (`web/tape.mjs` is its port) |
 | `tools/logo_svg.py` | Draws `web/logo.svg` from the splash's polygons |

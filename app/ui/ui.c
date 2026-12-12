@@ -741,7 +741,7 @@ static void page_global(const dw_app_t *a)
             int_text(a->factory_banks, t + 6);
             cat(t, a->factory_banks == 1 ? " FACTORY BANK" : " FACTORY BANKS");
         } else {
-            dw_strcpy(t, "BANKS A B  OWN PRESETS", sizeof t);
+            dw_strcpy(t, "BANKS A..H  OWN PRESETS", sizeof t);
         }
         gfx_text(10, 178, t, C_GREY, 1);
         gfx_text(10, 190, "TUNE  1 STEP = 3.1 CENTS", C_GREY, 1);

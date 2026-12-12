@@ -627,7 +627,7 @@ async function loadKit() {
     el.setAttribute("aria-pressed", "false");
     el.innerHTML = `<b></b><span class="title"></span><span class="theme"></span>`;
     el.querySelector("b").textContent = b.letter;
-    el.querySelector(".title").textContent = b.built_in ? `${b.title} · built in` : b.title;
+    el.querySelector(".title").textContent = b.title;
     el.querySelector(".theme").textContent = b.theme;
     el.onclick = () => chooseKit(i);
     return el;

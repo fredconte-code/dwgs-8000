@@ -3,4 +3,5 @@
 #pragma once
 #include "dw_engine.h"
 
-extern const dw_program_t DW_OWN_BANKS[2][64];
+#define DW_OWN_NBANKS 8
+extern const dw_program_t DW_OWN_BANKS[DW_OWN_NBANKS][64];

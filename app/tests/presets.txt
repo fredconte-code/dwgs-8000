@@ -1,4 +1,4 @@
-# The own banks (engine/dw_presets.c, tools/gen_presets.py) in banks A and B when the build has no factory bank:
+# The own banks (engine/dw_presets.c, tools/gen_presets.py): A and B when the build has no factory bank, C..H always:
 # build/sim tests/presets.txt OUT_DIR, on a build without DW8000_DATA
 wait 100
 expect bank_own 64

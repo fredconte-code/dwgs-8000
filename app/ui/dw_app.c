@@ -177,14 +177,16 @@ static void bank_defaults(dw_app_t *a, int b)
     int i;
     for (i = 0; i < DW_PROGRAMS; i++) {
         const dw_program_t *f = dw_factory(b, i);
-        if (!f && b < 2 && !dw_factory_banks())
-            f = &DW_OWN_BANKS[b][i];               /* no factory bank: our own in banks A and B */
+        if (!f && (b >= 2 || !dw_factory_banks()))
+            f = &DW_OWN_BANKS[b][i];               /* our own: C..H, and A and B when there is no factory bank */
         if (f)
             a->bank[i] = *f;
         else
             dw_program_init(&a->bank[i]);
     }
 }
+
+typedef char own_banks_match[DW_OWN_NBANKS == DW_BANKS ? 1 : -1];   /* a default for every bank */
 
 static int bank_obj(int b, int h) { return b < 2 ? STORE_BANK_A0 + 2 * b + h : STORE_BANK_C0 + 2 * (b - 2) + h; }
 

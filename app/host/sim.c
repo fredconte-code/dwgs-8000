@@ -26,7 +26,7 @@
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
  *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, chord_on,
  *                         chord_key (0 C .. 11 B), chord_type (the audio thread's), mono (STEREO off, as the audio
- *                         thread has it), bank_own (the programs of bank A or B, as loaded, that are its own
+ *                         thread has it), bank_own (the programs of the bank, as loaded, that are its own
  *                         bank's, dw_presets.c),
  *                         tx_params, tx_dumps, tx_programs (what dw_app_tx told the computer, counted since the start),
  *                         tx_param, tx_value (the last parameter change's offset and value), tx_program (the last
@@ -264,7 +264,7 @@ static int expect(const char *what, int want, int line)
     else if (!strcmp(what, "bank_own")) {
         int i;
         for (i = got = 0; i < DW_PROGRAMS; i++)
-            got += app.bank_loaded < 2 && !memcmp(&app.bank[i], &DW_OWN_BANKS[app.bank_loaded][i], sizeof app.bank[i]);
+            got += app.bank_loaded >= 0 && !memcmp(&app.bank[i], &DW_OWN_BANKS[app.bank_loaded][i], sizeof app.bank[i]);
     }
     else if (!strcmp(what, "seq_steps"))
         got = (int)app.seq.count;

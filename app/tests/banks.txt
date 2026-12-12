@@ -74,7 +74,7 @@ turn PRESET 3
 wait 50
 expect bank 6
 expect tx_program 387
-# GLOBAL's RESTORE BANK reaches H: bank H's program 16 back to the init program (its cutoff 40, not the 7 written)
+# GLOBAL's RESTORE BANK reaches H: bank H back to its own (H16 REED EP, its cutoff 34, not the 7 written)
 press GLO
 turn SELECT -9
 turn SELECT 6
@@ -89,9 +89,11 @@ turn PRESET -9
 turn PRESET 5
 expect bank 7
 expect program 16
+expect bank_own 64
+expectname REED EP
 turn K1 1
 turn K1 -1
-expect value 40
+expect value 34
 # a power cycle comes back where the settings were last saved (H16, by the write above); a new firmware starts on A11,
 # and the power cycles after it too
 reboot

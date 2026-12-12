@@ -3,56 +3,48 @@
   "letter": "A",
   "title": "CARPENTER",
   "theme": "John Carpenter's scores and the synthesizer records of the 1980s: pulsing bass ostinatos, detuned brass, string machines, bells in long echoes, sync leads.",
-  "built_in": true,
   "file": "bank-a.json"
  },
  {
   "letter": "B",
   "title": "RAIN CITY",
   "theme": "The other side of the 1980s' electronic music: the big polysynth brass and rain-soaked pads of science-fiction scores, the Berlin school's sequences, French space-age melodies, Italo and synthwave basses.",
-  "built_in": true,
   "file": "bank-b.json"
  },
  {
   "letter": "C",
   "title": "SYNTH POP",
   "theme": "The synth-pop and new wave of the 1980s: bright polysynth chords and stabs, sequenced and octave basses, thin and fat leads, string machines, bell and marimba plucks, choirs and electronic drums.",
-  "built_in": false,
   "file": "bank-c.json"
  },
  {
   "letter": "D",
   "title": "AMBIENT",
   "theme": "Ambient and new age music: slowly evolving pads and long drones, glassy bells in long echoes, breathy choirs, soft keys and gentle arpeggios, wind, water and space.",
-  "built_in": false,
   "file": "bank-d.json"
  },
  {
   "letter": "E",
   "title": "TRANCE",
   "theme": "The trance of the late 1990s and 2000s: huge detuned unison leads in rhythmic echoes, plucked arpeggios and gated chords, rolling offbeat basses, lush breakdown pads and strings, acid lines and build-up risers.",
-  "built_in": false,
   "file": "bank-e.json"
  },
  {
   "letter": "F",
   "title": "DARKWAVE",
   "theme": "Darkwave, EBM, cold wave and industrial: hard sequenced basses, cold detuned pads, gothic choirs and organs, harsh resonant leads, clangorous metal and the noise of machines.",
-  "built_in": false,
   "file": "bank-f.json"
  },
  {
   "letter": "G",
   "title": "HOUSE",
   "theme": "House music from the Chicago warehouses and New York garages to deep, French and piano house: organ basses and stabs, minor-seventh chord stabs, piano chords, acid lines, disco strings, diva choirs and sweeps.",
-  "built_in": false,
   "file": "bank-g.json"
  },
  {
   "letter": "H",
   "title": "STUDIO",
   "theme": "The everyday studio bank, general purpose and clean: pianos, organs, strings, brass and winds, basses, the classic synth leads and pads, and a row of plain starting points for programming your own.",
-  "built_in": false,
   "file": "bank-h.json"
  }
 ]
