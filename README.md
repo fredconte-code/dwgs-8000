@@ -25,6 +25,9 @@ page, once; they stay in the FM-1's flash. Until then it shows where to load the
 
 DWGS-8000 reads DW-8000 programs (SysEx and tape dumps), not other FM-1 firmwares' projects or samples.
 
+Installing another firmware erases the loaded ROMs and programs: after coming back, load them again (back a bank up
+first). Tested on an FM-1, installed from another firmware and from M-VAVE's V15, and left for V15 again.
+
 ### On the FM-1
 
 | Control | Does |

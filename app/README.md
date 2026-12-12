@@ -11,8 +11,10 @@ The engine was ported from Python reference models and reverse-engineering notes
 manual, kept in the author's research repository and not published: comments that name `eg.py`, `dwgs.py`,
 `njm2069.py`, `rea.md` or `ui-reference.md` refer to them. The ROM addresses given are OS v13's.
 
-**Status:** runs in the host simulator, with all tests passing, and builds for the FM-1 with fm1-base's toolchain
-(every check of its build passes). Not yet run on an FM-1.
+**Status:** runs on an FM-1. Tested on 2026-12-12 with release 0.1 (`FM-1_26683000100`):
+installed from another firmware (InfeKt-FM1) and from M-VAVE's V15, and left for V15 again; the ROMs loaded
+from the page, both factory banks written from their tape dumps, played. Installing another firmware erases the
+loaded ROMs and programs: load them again after coming back. All tests pass in the host simulator.
 
 ## What is exact and what is modelled
 
@@ -113,7 +115,7 @@ A public build must not carry Korg data: build it in a tree without `build/gen/d
 
 ## Open items
 
-- Run it on an FM-1 and measure the render's CPU load (on the host, 8 voices take 0.5 % of one core).
+- Measure the render's CPU load on the FM-1 (on the host, 8 voices take 0.5 % of one core).
 - The delay's time law needs the µPD65010's behaviour or a recording with known settings; the vibrato depth needs
   the clock circuit's CV-to-frequency curve.
 - Calibrate the VCF against the factory recordings.
