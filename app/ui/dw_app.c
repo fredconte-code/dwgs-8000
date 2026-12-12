@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Conte Audio Lab */
 /* The instrument around the engine (dw_app.h): banks, editing, WRITE / COMPARE, controls and settings. */
 #include "dw_app.h"
+#include "dw_presets.h"
 
 #include "dw_libc.h"
 
@@ -150,6 +151,8 @@ static void bank_defaults(dw_app_t *a, int b)
     int i;
     for (i = 0; i < DW_PROGRAMS; i++) {
         const dw_program_t *f = dw_factory(b, i);
+        if (!f && b == 0 && !dw_factory_banks())
+            f = &DW_OWN_BANK[i];                   /* no factory bank: our own in bank A */
         if (f)
             a->bank[b][i] = *f;
         else

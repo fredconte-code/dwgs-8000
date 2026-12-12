@@ -23,6 +23,7 @@ node tests/params.mjs
 node tests/tape.mjs ${DW8000_DATA:+"$DW8000_DATA"}
 DW8000_DATA= ./build_host.sh
 run
+./build/sim tests/presets.txt build/test-out
 if [ -n "$DW8000_DATA" ]; then
     ./build_host.sh
     run

@@ -727,9 +727,13 @@ static void page_global(const dw_app_t *a)
     if (gfx_band_hits(162, 78)) {
         gfx_text(10, 166, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
                  C_GREY, 1);
-        dw_strcpy(t, "BANKS ", sizeof t);
-        int_text(a->factory_banks, t + 6);
-        cat(t, a->factory_banks == 1 ? " FACTORY BANK" : " FACTORY BANKS");
+        if (a->factory_banks) {
+            dw_strcpy(t, "BANKS ", sizeof t);
+            int_text(a->factory_banks, t + 6);
+            cat(t, a->factory_banks == 1 ? " FACTORY BANK" : " FACTORY BANKS");
+        } else {
+            dw_strcpy(t, "BANK A  OWN PRESETS", sizeof t);
+        }
         gfx_text(10, 178, t, C_GREY, 1);
         gfx_text(10, 190, "TUNE  1 STEP = 3.1 CENTS", C_GREY, 1);
         if (a->msg_until) {

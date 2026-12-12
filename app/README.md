@@ -3,7 +3,7 @@
 By Conte Audio Lab. Copyright (c) 2026 Conte Audio Lab.
 
 An eight-voice DWGS synthesizer after the Korg DW-8000, for the M-VAVE FM-1. It plays out of the box on a ROM of its
-own (sixteen waves and the tables, designed for it), or on the ROMs of the player's own DW-8000, loaded from a web
+own (sixteen waves and the tables, designed for it) with a bank of 64 programs of its own, or on the ROMs of the player's own DW-8000, loaded from a web
 page over USB (`web/`): no Korg data ships with it. This directory is an
 [fm1-base](https://github.com/charlesvestal/fm1-base) app: fm1-base supplies the platform (audio, panel, screen,
 store, USB and Bluetooth MIDI, updates), and the code here is the instrument.
@@ -21,6 +21,7 @@ loaded ROMs and programs: load them again after coming back. All tests pass in t
 
 | Part | Source |
 |---|---|
+| Programs | Without a factory bank, bank A holds DWGS-8000's own 64 (`tools/gen_presets.py`): John Carpenter's palette and the synthesizer records of the 1980s (11..28: the Carpenter palette, 11 the opener; 31 basses, 41 pads and strings, 51 brass, 61 leads, 71 keys and bells, 81 sequences, drones and effects). A program written there replaces it; bank B starts as the init program |
 | Without the user's ROMs | DWGS-8000's own ROM: sixteen band-limited waves in the DWGS format (`tools/gen_waves.py`) and tables of its own design in the OS's formats (`tools/gen_tables.py`: equal temperament, envelope, MG, autobend and portamento times) |
 | Waves | The user's four wave ROMs (or the own waves), played as the DWGS chip plays them: 50 kHz, 18-bit phase, the octave table from the frequency word's top bit, 8-bit samples, zero-order hold |
 | Pitch, octaves, interval, detune, bend, master tune | The OS v13 routines (`0xED64`, `0xE063`) and tables (`0xF950`, `0xFF9C`, `0xFFA6`) |
@@ -41,7 +42,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 |---|---|
 | Keys | Play (velocity from the keys' sensing); OCT- / OCT+ shift by octaves |
 | PRESET | Program 11..88 in the current bank |
-| SEL | Bank A / B (two banks of 64; the factory banks A and B when built with them) |
+| SEL | Bank A / B (two banks of 64; the factory banks A and B when built with them, else the own bank in A) |
 | SELECT | Parameter, by the DW-8000's numbers (11..83) |
 | ALGO | The selected parameter's value |
 | K1 K2 K3 K4 | Cutoff, resonance, VCF EG intensity, delay level |
@@ -70,6 +71,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | `host/` | Host tools: the simulator (`sim.c`) and a renderer (`render.c`) |
 | `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `romload.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
 | `tools/gen_waves.py`, `tools/gen_tables.py` | Write the own ROM's waves and tables as C (`engine/dw_waves.c`, `engine/dw_tables.c`) |
+| `tools/gen_presets.py` | Writes the own bank as C (`engine/dw_presets.c`): each program as the init program with its changes, and what the sound is after |
 | `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |
 | `tools/tape_bank.py` | Decodes a DW-8000 tape dump (WAV) into its 64 programs, as JSON (`web/tape.mjs` is its port) |
 | `tools/logo_svg.py` | Draws `web/logo.svg` from the splash's polygons |

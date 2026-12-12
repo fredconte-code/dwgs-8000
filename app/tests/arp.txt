@@ -1,5 +1,10 @@
 # The arpeggiator (ui/arp.c) through the instrument: build/sim tests/arp.txt OUT_DIR
 wait 100
+# program 33, whose notes end quickly in the own bank and in the factory one (release 6 and 3), so the voices
+# counted below are the arpeggio's
+turn PRESET 18
+wait 20
+expect program 33
 expect arp_on 0
 # ARP: on, with its page
 press ARP

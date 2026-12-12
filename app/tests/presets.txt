@@ -1,0 +1,26 @@
+# The own bank (engine/dw_presets.c, tools/gen_presets.py) in bank A when the build has no factory bank:
+# build/sim tests/presets.txt OUT_DIR, on a build without DW8000_DATA
+wait 100
+expect bank_own 64
+expect program 11
+# it plays: A11 under a low chord
+key 0 100
+key 7 100
+wav presets.wav
+wait 600
+wavstop
+expect peak_db_min -30
+key 0 0
+key 7 0
+# a program written to bank A is kept over it after a restart
+turn PRESET 1
+wait 20
+expect program 12
+turn ALGO 1
+wait 20
+press SAVE
+wait 20
+press SAVE
+wait 50
+reboot
+expect bank_own 63

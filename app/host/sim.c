@@ -20,7 +20,8 @@
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
  *                         rom_same_as_build (the flash's ROM and the build's data the same), arp_on, arp_note
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
- *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave
+ *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, bank_own (bank A's
+ *                         programs that are the own bank's, dw_presets.c)
  */
 #include <math.h>
 #include <stddef.h>
@@ -30,6 +31,7 @@
 
 #include "dw_app.h"
 #include "dw_data.h"
+#include "dw_presets.h"
 #include "hostio.h"
 #include "romload.h"
 #include "splash.h"
@@ -205,6 +207,11 @@ static int expect(const char *what, int want, int line)
         got = app.seq.key;
     else if (!strcmp(what, "seq_octave"))
         got = app.seq.octave;
+    else if (!strcmp(what, "bank_own")) {
+        int i;
+        for (i = got = 0; i < DW_PROGRAMS; i++)
+            got += !memcmp(&app.bank[0][i], &DW_OWN_BANK[i], sizeof DW_OWN_BANK[i]);
+    }
     else if (!strcmp(what, "seq_steps"))
         got = (int)app.seq.count;
     else if (!strcmp(what, "store_writes"))

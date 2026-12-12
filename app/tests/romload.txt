@@ -24,6 +24,10 @@ sysexfile build/test-out/rom-ok.syx
 expect rl_code 0
 expect rom_flash 1
 expect rom_korg 1
+# an open, steady program (17 SUNGLASS ORGAN), so the stand-in ROM's sound shows at once
+turn PRESET 6
+wait 20
+expect program 17
 key 12 100
 wav romload.wav
 wait 300
