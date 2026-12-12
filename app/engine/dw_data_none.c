@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Conte Audio Lab */
-/* No ROM data in this build: the engine runs on dw_rom_synthetic, and there is no factory bank. */
+/* No ROM data in this build: the engine runs on DW_OWN_ROM, and there is no factory bank. */
 #include "dw_data.h"
 
 const dw_rom_t *dw_rom_builtin(void) { return 0; }

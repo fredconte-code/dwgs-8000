@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Conte Audio Lab
 # Build the host tools into build/: the simulator (sim), the renderer (render) and the engine tests (test_engine).
 # With DW8000_DATA set to a folder of the developer's own files (README.md), the user's ROMs and factory banks are built
-# in (tools/gen_data.py -> build/gen/dw_data_gen.c, never committed); without it, synthetic waves and no factory bank.
+# in (tools/gen_data.py -> build/gen/dw_data_gen.c, never committed); without it, DWGS-8000's own ROM and no factory bank.
 set -e
 cd "$(dirname "$0")"
 CC="${CC:-cc}"
@@ -16,7 +16,7 @@ if [ -n "$DW8000_DATA" ]; then
     DATA=build/gen/dw_data_gen.c
 fi
 FLAGS="-O2 -std=c99 -Wall -Wextra -Wshadow -ffp-contract=off -Iengine -Iui -Ihost"
-ENGINE="engine/dw_core.c engine/dw_params.c engine/dw_synth.c"
+ENGINE="engine/dw_core.c engine/dw_params.c engine/dw_synth.c engine/dw_waves.c engine/dw_tables.c"
 UI="ui/gfx.c ui/dw_app.c ui/ui.c ui/splash.c ui/beam.c ui/romload.c"
 $CC $FLAGS -o build/sim host/sim.c host/hostio.c $ENGINE $UI $DATA -lm
 $CC $FLAGS -o build/render host/render.c host/hostio.c $ENGINE $DATA -lm

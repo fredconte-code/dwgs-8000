@@ -41,7 +41,6 @@ static dw_synth_t synth;
 static dw_app_t app;
 static int16_t delay_line[DW_DELAY_MAX];
 static uint16_t fb[GFX_H * 240];
-static dw_rom_t synthetic;
 static const dw_rom_t *rom;
 
 /* ------------------------------------------------------------------ the ROM loader's flash --- */
@@ -69,15 +68,12 @@ static int fl_write(uint32_t off, const void *src, uint32_t n)
 }
 static const rl_flash_t FLASH = {fl_read, fl_erase, fl_write};
 
-/* the ROM to play: the flash's (the player's, loaded over SysEx), else the build's, else synthetic waves (the tests'
- * stand-in) */
+/* the ROM to play: the flash's (the player's, loaded over SysEx), else the build's, else DWGS-8000's own */
 static void choose_rom(void)
 {
     rom = rl_rom(&FLASH, &flash_rom) ? &flash_rom : dw_rom_builtin();
-    if (!rom) {
-        dw_rom_synthetic(&synthetic);
-        rom = &synthetic;
-    }
+    if (!rom)
+        rom = &DW_OWN_ROM;
 }
 
 /* ------------------------------------------------------------------ store --- */
@@ -333,7 +329,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "splash")) {
             int y;
             for (y = 0; y < GFX_H; y += 40)
-                splash_draw(rom == &synthetic ? 0 : rom, fb + y * 240, y, 40);
+                splash_draw(rom, fb + y * 240, y, 40);
             app.dirty = 1;                           /* the next frame draws the screens again */
             path_in(path, sizeof path, a);
             if (png_write_rgb565(path, fb, 240, GFX_H, b[0] ? atoi(b) : 1)) {

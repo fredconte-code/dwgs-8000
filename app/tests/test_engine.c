@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Conte Audio Lab */
 /* Engine tests: the C ports against the Python models (eg.py, dwgs.py, njm2069.py), and the synth's
- * voice handling. Synthetic ROM data only (dw_rom_synthetic); the EG references come from eg.py run on the same
- * synthetic tables. */
+ * voice handling. On DWGS-8000's own ROM only (DW_OWN_ROM, no Korg data); the EG references come from eg.py run on
+ * its tables. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -47,16 +47,16 @@ static int eg_run(const uint8_t st[6], int gate, uint8_t *out, int max)
 
 static void test_eg_matches_python(void)
 {
-    /* eg.py on the synthetic tables: outputs after ticks 1, 10, 50, 100, 200, 201, 250, 300, and the run's length */
+    /* eg.py on DW_OWN_ROM's tables: outputs after ticks 1, 10, 50, 100, 200, 201, 250, 300, and the run's length */
     static const struct {
         uint8_t st[6];
         uint8_t picks[8];
         int len;
     } REF[] = {
-        {{5, 10, 16, 20, 24, 12}, {8, 80, 129, 128, 129, 113, 0, 0}, 494},
-        {{0, 31, 31, 0, 31, 31}, {255, 255, 255, 254, 253, 251, 228, 208}, 4017},
-        {{12, 3, 28, 7, 4, 20}, {0, 0, 3, 6, 12, 12, 5, 2}, 889},
-        {{9, 22, 8, 14, 30, 2}, {0, 5, 25, 50, 100, 0, 0, 0}, 301},
+        {{5, 10, 16, 20, 24, 12}, {119, 153, 192, 192, 192, 164, 0, 0}, 480},
+        {{0, 31, 31, 0, 31, 31}, {255, 255, 254, 254, 252, 249, 216, 188}, 3129},
+        {{12, 3, 28, 7, 4, 20}, {26, 255, 32, 32, 32, 30, 7, 1}, 813},
+        {{9, 22, 8, 14, 30, 2}, {52, 228, 140, 94, 68, 16, 0, 0}, 381},
     };
     static const int AT[8] = {0, 9, 49, 99, 199, 200, 249, 299};
     static uint8_t out[6000];
@@ -442,7 +442,7 @@ static void test_math(void)
 int main(void)
 {
     test_math();
-    dw_rom_synthetic(&rom);
+    rom = DW_OWN_ROM;
     test_eg_matches_python();
     test_cv_laws();
     test_pitch();

@@ -7,7 +7,6 @@
 
 #define APP_NAME "DWGS-8000"
 #define APP_SPLASH_RGB RGB(52, 148, 255)
-#define LOADER_URL "FREDCONTE-CODE.GITHUB.IO/DWGS-8000"   /* the ROM loader page (web/), on the screen without ROMs */
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_TOUCH                        /* velocity and pressure from the keys (lib/touch.h) */
 #define APP_BLE_AT_BOOT 1

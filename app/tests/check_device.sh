@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copyright (c) 2026 Conte Audio Lab
-# Compile the engine and the screens as the FM-1 build does (fm1.toml: DW_NO_SYNTHETIC) in a freestanding
+# Compile the engine and the screens as the FM-1 build does (fm1.toml) in a freestanding
 # environment without libc's headers, then check that every symbol they leave undefined is one of theirs or one of
 # the three routines felucca-bsp's chip/libc.c gives (memset, memcpy, memcmp): no libm, no string routines.
 set -e
@@ -10,8 +10,8 @@ OUT=build/devcheck
 mkdir -p "$OUT"
 rm -f "$OUT"/*.o
 FLAGS="-O2 -std=c99 -Wall -Wextra -Werror=implicit-function-declaration -ffreestanding -nostdlibinc
-       -fno-stack-protector -fno-builtin -DDW_NO_SYNTHETIC -Iengine -Iui"
-for f in engine/dw_core.c engine/dw_params.c engine/dw_synth.c engine/dw_data_none.c ui/gfx.c ui/ui.c ui/dw_app.c ui/splash.c ui/beam.c ui/romload.c; do
+       -fno-stack-protector -fno-builtin -Iengine -Iui"
+for f in engine/dw_core.c engine/dw_params.c engine/dw_synth.c engine/dw_waves.c engine/dw_tables.c engine/dw_data_none.c ui/gfx.c ui/ui.c ui/dw_app.c ui/splash.c ui/beam.c ui/romload.c; do
     $CC $FLAGS -c "$f" -o "$OUT/$(basename "$f" .c).o"
 done
 nm -g "$OUT"/*.o | awk '$2 ~ /^[TDBSC]$/ { print $3 }' | sort -u > "$OUT/defined"

@@ -9,7 +9,7 @@ import * as R from "../web/romsysex.mjs";
 const [out, osPath, ...chipPaths] = process.argv.slice(2);
 const save = (name, frames) => writeFileSync(join(out, name), Buffer.concat(frames.map((f) => Buffer.from(f))));
 
-// an OS ROM holding engine/dw_core.c's synthetic tables (dw_rom_synthetic) where the DW-8000's OS keeps its own
+// an OS ROM holding plain tables of the right shape where the DW-8000's OS keeps its own
 function standInOs() {
   const os = new Uint8Array(R.OS_LEN);
   const at = (addr) => addr - 0xc000;

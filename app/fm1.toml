@@ -6,21 +6,21 @@ usb_manufacturer = "Conte Audio Lab"
 usb_product = "DWGS-8000"
 title = "DWGS-8000"             # the name hubs show (else usb_manufacturer)
 # the engine and the screens: separate units, the engine at -O2 (the audio path), the screens and data at -Os
-o2 = ["engine/dw_core.c", "engine/dw_synth.c", "engine/dw_params.c", "engine/dw_data_select.c", "ui/gfx.c",
+o2 = ["engine/dw_core.c", "engine/dw_synth.c", "engine/dw_params.c", "engine/dw_data_select.c", "engine/dw_waves.c",
+      "engine/dw_tables.c", "ui/gfx.c",
       "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]
-os = ["engine/dw_params.c", "engine/dw_data_select.c", "ui/gfx.c", "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]
-o2_cflags = ["-DDW_NO_SYNTHETIC"]  # no 128 KiB of synthetic waves on the FM-1: it plays the user's ROMs or nothing
+os = ["engine/dw_params.c", "engine/dw_data_select.c", "engine/dw_waves.c", "engine/dw_tables.c", "ui/gfx.c", "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]
 include = ["engine", "ui", "build/gen"]
 words = "words.tsv"
 ble = true                       # Bluetooth MIDI in and out
 ble_stack = "own"                # fm1-base's own stack: no JieLi Bluetooth library, no whole AC79 SDK checkout
 # the site and firmware.json (a release refuses until these are set)
-tagline = "a DWGS synthesizer for the FM-1, played from the ROMs of your own DW-8000"
+tagline = "a DWGS synthesizer for the FM-1, with waves of its own or the ROMs of your own DW-8000"
 repo = "https://github.com/fredconte-code/dwgs-8000"
 licence = "GPL-3.0-only"
 credits = "Built on fm1-base (MPL-2.0)."
 author = "Conte Audio Lab"
-description = "An eight-voice DWGS synthesizer after the Korg DW-8000: the OS's envelopes and pitch maths, the DWGS waves from the ROMs of your own DW-8000, a model of the NJM2069 filter, the digital delay, and the original panel numbering on the FM-1's screen."
+description = "An eight-voice DWGS synthesizer after the Korg DW-8000: the OS's envelopes and pitch maths, sixteen DWGS waves of its own or those of your own DW-8000's ROMs, a model of the NJM2069 filter, the digital delay, and the original panel numbering on the FM-1's screen."
 tags = ["synth"]
 install = "https://fredconte-code.github.io/dwgs-8000/#install"
 site = "https://fredconte-code.github.io/dwgs-8000/"

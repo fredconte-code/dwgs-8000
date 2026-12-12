@@ -17,7 +17,7 @@ static dw_synth_t synth;
 static dw_app_t dw;
 static int16_t delay_line[DW_DELAY_MAX] PLAT_POOL;
 static float render_buf[APP_BLOCK];
-static int no_rom;                       /* no ROM to play: none loaded yet (ui/romload.c), or one loading */
+static int no_rom;                       /* no ROM to play: one loading (ui/romload.c) */
 static volatile int32_t midi_program = -1;   /* a program change from MIDI in, for the main loop */
 static uint32_t beam_t0;                 /* the power-on beam's start (plat_ms) */
 static int beam_on;
@@ -45,6 +45,8 @@ static const dw_rom_t *find_rom(void)
 {
     if (!rom_looked) {
         rom_found = rl_rom(&FLASH, &flash_rom) ? &flash_rom : dw_rom_builtin();
+        if (!rom_found)                      /* no ROMs of the player's own: DWGS-8000's (engine/dw_tables.c) */
+            rom_found = &DW_OWN_ROM;
         rom_looked = 1;
     }
     return rom_found;
@@ -140,12 +142,7 @@ void app_panic(void) { dw_synth_panic(&synth); }
 
 static void start(void)
 {
-    const dw_rom_t *rom = find_rom();
-    if (!rom) {
-        no_rom = 1;
-        return;
-    }
-    dw_synth_init(&synth, rom, delay_line);
+    dw_synth_init(&synth, find_rom(), delay_line);
     dw_app_init(&dw, &synth, &STORE);
     no_rom = 0;
 }
@@ -251,7 +248,7 @@ static void draw(void)
     }
 }
 
-void app_splash(void)                    /* before app_init: the waves if there is a ROM */
+void app_splash(void)                    /* before app_init: the logotype over the ROM's waves */
 {
     uint32_t y, i;
     for (y = 0; y < 240u; y += BAND_ROWS) {
@@ -261,17 +258,6 @@ void app_splash(void)                    /* before app_init: the waves if there 
             cv_px[i] = swap16(cv_px[i]);
         cv_blit(0, y);
     }
-}
-
-static void draw_no_rom(void)            /* what to do: load the ROMs of one's own DW-8000 from the page */
-{
-    lcd_fill(0, 0, 240, 240, C_BLACK);
-    cv_begin(240, 100, C_BLACK);
-    cv_text(12, 4, &FONT_B, APP_NAME, C_WHITE);
-    cv_text(12, 30, &FONT_XS, "NO ROMS YET. LOAD THE ROMS OF", C_GRAY);
-    cv_text(12, 46, &FONT_XS, "YOUR OWN DW-8000 FROM THE PAGE:", C_GRAY);
-    cv_text(12, 70, &FONT_XS, LOADER_URL, C_WHITE);
-    cv_blit(0, 70);
 }
 
 static void draw_loading(void)           /* the load's progress, a bar a sector at a time */
@@ -289,12 +275,8 @@ static void draw_loading(void)           /* the load's progress, a bar a sector 
     cv_blit(0, 90);
 }
 
-static void screen_reset(void)           /* after a load: the instrument's screens, or the way to load */
+static void screen_reset(void)           /* after a load: the instrument's screens */
 {
-    if (no_rom) {
-        draw_no_rom();
-        return;
-    }
     touch_on(1);
     lcd_fill(0, 0, 240, 240, C_BLACK);
     dw.dirty = 1;

@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Conte Audio Lab */
 /* Render one program to a WAV: render BANK PROGRAM NOTES SECONDS GATE OUT.wav
  * BANK 0/1 (A/B, from the build's data; -1 the init program), PROGRAM 11..88, NOTES comma-separated MIDI notes
- * (a chord), GATE the seconds the keys are held. */
+ * (a chord), GATE the seconds the keys are held. DW_SET="1=5,15=63" sets parameters (SysEx order) on the program. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,9 +14,9 @@ static int16_t delay_line[DW_DELAY_MAX];
 
 int main(int argc, char **argv)
 {
-    dw_rom_t synthetic;
     const dw_rom_t *rom = dw_rom_builtin();
     const dw_program_t *p = 0;
+    dw_program_t prog_set;
     int bank, prog, notes[16], nn = 0;
     float secs, gate, *buf;
     uint32_t n, gate_n, i;
@@ -25,10 +25,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: render BANK PROGRAM NOTES SECONDS GATE OUT.wav\n");
         return 2;
     }
-    if (!rom) {
-        dw_rom_synthetic(&synthetic);
-        rom = &synthetic;
-    }
+    if (!rom)
+        rom = &DW_OWN_ROM;
     bank = atoi(argv[1]);
     prog = atoi(argv[2]);
     for (tok = strtok(argv[3], ","); tok && nn < 16; tok = strtok(0, ","))
@@ -56,9 +54,25 @@ int main(int argc, char **argv)
             fprintf(stderr, "render: no factory bank %d program %d in this build\n", bank, prog);
             return 1;
         }
-        dw_synth_program(&synth, p);
         printf("%c%d %s\n", 'A' + bank, prog, p->name);
     }
+    if (p)
+        prog_set = *p;
+    else
+        dw_program_init(&prog_set);
+    if (getenv("DW_SET")) {                    /* "index=value,...": parameters in SysEx order */
+        char spec[512], *kv;
+        snprintf(spec, sizeof spec, "%s", getenv("DW_SET"));
+        for (kv = strtok(spec, ","); kv; kv = strtok(0, ",")) {
+            int idx = atoi(kv), v = strchr(kv, '=') ? atoi(strchr(kv, '=') + 1) : 0;
+            if (idx < 0 || idx >= DW_NPARAM || v < 0 || v > DW_PARAM[idx].max) {
+                fprintf(stderr, "render: DW_SET %s out of range\n", kv);
+                return 2;
+            }
+            prog_set.p[idx] = (uint8_t)v;
+        }
+    }
+    dw_synth_program(&synth, &prog_set);
     n = (uint32_t)(secs * DW_OUT_RATE);
     gate_n = (uint32_t)(gate * DW_OUT_RATE);
     buf = calloc(n, sizeof *buf);

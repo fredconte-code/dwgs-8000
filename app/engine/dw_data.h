@@ -4,6 +4,6 @@
 #pragma once
 #include "dw_engine.h"
 
-const dw_rom_t *dw_rom_builtin(void);                  /* NULL: none (use dw_rom_synthetic) */
+const dw_rom_t *dw_rom_builtin(void);                  /* NULL: none (use DW_OWN_ROM) */
 int dw_factory_banks(void);                            /* banks of 64 programs built in: 0, 1 or 2 */
 const dw_program_t *dw_factory(int bank, int index);   /* NULL: none */

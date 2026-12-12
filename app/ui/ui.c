@@ -713,7 +713,7 @@ static void page_global(const dw_app_t *a)
         gfx_text_right(228, y + 7, t, C_ORANGE, 2);
     }
     if (gfx_band_hits(150, 90)) {
-        gfx_text(10, 152, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   SYNTHETIC (NO ROM FILES)",
+        gfx_text(10, 152, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
                  C_GREY, 1);
         dw_strcpy(t, "BANKS ", sizeof t);
         int_text(a->factory_banks, t + 6);

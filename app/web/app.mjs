@@ -102,11 +102,7 @@ async function hello() {
     link("off", "No DWGS-8000 found: plug the FM-1 in over USB, with DWGS-8000 installed");
     return;
   }
-  if (st.arg === 0) {
-    link("warn", "DWGS-8000 · no ROMs yet: load them on the ROMs page");
-    return;
-  }
-  link("on", "DWGS-8000 connected");
+  link("on", st.arg === 0 ? "DWGS-8000 connected · own waves (no DW-8000 ROMs loaded)" : "DWGS-8000 connected");
   sync();
 }
 

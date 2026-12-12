@@ -46,8 +46,8 @@ void dw_param_text(int param, int value, char *out);       /* the value as the s
 void dw_program_init(dw_program_t *p);                     /* a plain starting sound */
 int dw_program_valid(const dw_program_t *p);               /* every value within its range */
 
-/* what the OS ROM and the wave ROMs give the engine. Loaded from the user's own ROMs at build time
- * (tools/gen_rom.py); dw_rom_synthetic stands in for tests and builds without them */
+/* what the OS ROM and the wave ROMs give the engine: the user's own DW-8000 ROMs (loaded over SysEx, ui/romload.c,
+ * or built in by tools/gen_data.py), else DW_OWN_ROM, DWGS-8000's own waves and tables */
 typedef struct {
     const uint8_t *waves;      /* 16 waves x 8192 bytes: 8 octave tables each (2048, 2048, 1024, 1024, 512 x 4) */
     uint16_t pitch[384];       /* 0xF950: one octave of phase increments, 3.125 cents a step */
@@ -64,10 +64,12 @@ typedef struct {
     uint8_t ab_time[32];       /* 0xFE06: autobend time; the countdown step is intensity x this / 2 + 1 */
     uint16_t porta[32];        /* 0xFF5C: portamento step, pitch units per pitch update */
     uint16_t dl_atten[16];     /* 0xFFAD: delay feedback and level words for the TC9154AP (dw_tc9154_db) */
-    int korg;                  /* 1: from the user's ROMs; 0: synthetic */
+    int korg;                  /* 1: from the user's ROMs; 0: DWGS-8000's own */
 } dw_rom_t;
 
-void dw_rom_synthetic(dw_rom_t *rom);                      /* plain waves and tables of the same shape (no Korg data) */
+extern const dw_rom_t DW_OWN_ROM;                          /* DWGS-8000's own ROM (dw_tables.c; no Korg data) */
+extern const uint8_t DW_OWN_WAVES[16 * 8192];               /* DWGS-8000's own waves (dw_waves.c) */
+extern const char *const DW_OWN_WAVE_NAMES[16];
 int dw_tc9154_db(uint16_t word);                           /* a delay attenuator word -> attenuation, dB (>= 0) */
 float dw_delay_gain(const dw_rom_t *rom, int setting);     /* delay feedback/level setting 0..15 -> linear gain */
 #define DW_DELAY_FB_MAX 0.94f  /* MODEL: the feedback loop's gain with the attenuator at 0 dB */

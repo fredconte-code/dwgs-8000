@@ -2,8 +2,9 @@
 
 By Conte Audio Lab. Copyright (c) 2026 Conte Audio Lab.
 
-An eight-voice DWGS synthesizer after the Korg DW-8000, for the M-VAVE FM-1. It plays the ROMs of the player's own
-DW-8000, loaded from a web page over USB (`web/`): no Korg data ships with it. This directory is an
+An eight-voice DWGS synthesizer after the Korg DW-8000, for the M-VAVE FM-1. It plays out of the box on a ROM of its
+own (sixteen waves and the tables, designed for it), or on the ROMs of the player's own DW-8000, loaded from a web
+page over USB (`web/`): no Korg data ships with it. This directory is an
 [fm1-base](https://github.com/charlesvestal/fm1-base) app: fm1-base supplies the platform (audio, panel, screen,
 store, USB and Bluetooth MIDI, updates), and the code here is the instrument.
 
@@ -20,7 +21,8 @@ loaded ROMs and programs: load them again after coming back. All tests pass in t
 
 | Part | Source |
 |---|---|
-| Waves | The user's four wave ROMs, played as the DWGS chip plays them: 50 kHz, 18-bit phase, the octave table from the frequency word's top bit, 8-bit samples, zero-order hold |
+| Without the user's ROMs | DWGS-8000's own ROM: sixteen band-limited waves in the DWGS format (`tools/gen_waves.py`) and tables of its own design in the OS's formats (`tools/gen_tables.py`: equal temperament, envelope, MG, autobend and portamento times) |
+| Waves | The user's four wave ROMs (or the own waves), played as the DWGS chip plays them: 50 kHz, 18-bit phase, the octave table from the frequency word's top bit, 8-bit samples, zero-order hold |
 | Pitch, octaves, interval, detune, bend, master tune | The OS v13 routines (`0xED64`, `0xE063`) and tables (`0xF950`, `0xFF9C`, `0xFFA6`) |
 | Envelopes | The OS's 7-stage machine and tables, tick for tick (`eg.py`; checked against it in `tests/test_engine.c`) |
 | Velocity, aftertouch, keyboard tracking, cutoff sum | The OS's codes and formulas (`0xC9F1`, `0xDA50`, `0xE390`) |
@@ -60,12 +62,13 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 
 | Path | What |
 |---|---|
-| `engine/` | The voice engine (C99, no platform calls, no libm): `dw_core.c` (envelopes, CV laws, pitch, VCF), `dw_synth.c` (voices, MG, delay, resampler), `dw_params.c`, `dw_math.h` |
+| `engine/` | The voice engine (C99, no platform calls, no libm): `dw_core.c` (envelopes, CV laws, pitch, VCF), `dw_synth.c` (voices, MG, delay, resampler), `dw_params.c`, `dw_math.h`; the own ROM, generated: `dw_waves.c`, `dw_tables.c` |
 | `ui/` | The instrument (`dw_app.c`: banks, WRITE, COMPARE, controls, the queue to the audio thread) the screens (`ui.c`, drawn band by band by `gfx.c`), the boot screen (`splash.c`: the logotype drawn from straight-line vectors over the sixteen DWGS waves), the power-on beam (`beam.c`) and the ROM loader (`romload.c`: the player's ROMs into the flash) |
 | `web/` | The ROM loader's frames (`romsysex.mjs`), shared by the page and the tests |
 | `app.c`, `app.h`, `fm1.toml`, `words.tsv` | The fm1-base app around them |
 | `host/` | Host tools: the simulator (`sim.c`) and a renderer (`render.c`) |
 | `tests/` | Engine tests (`test_engine.c`, `test_beam.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `romload.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
+| `tools/gen_waves.py`, `tools/gen_tables.py` | Write the own ROM's waves and tables as C (`engine/dw_waves.c`, `engine/dw_tables.c`) |
 | `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |
 | `tools/tape_bank.py` | Decodes a DW-8000 tape dump (WAV) into its 64 programs, as JSON (`web/tape.mjs` is its port) |
 | `tools/logo_svg.py` | Draws `web/logo.svg` from the splash's polygons |
@@ -73,9 +76,10 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 
 Korg data (wave ROMs, OS tables, factory programs) never enters the repository. The firmware plays the ROMs the
 player loads into the flash (`ui/romload.c`: the OS ROM and the four wave ROMs, 148 KiB at 0x97000, checked by CRC-32
-and by the OS ROM's tables), and without them it says where to load them. For development, `tools/gen_data.py` can
+and by the OS ROM's tables), and without them it plays its own (`engine/dw_waves.c`, `engine/dw_tables.c`). For
+development, `tools/gen_data.py` can
 also build a developer's own ROMs and factory banks in (`build/gen/dw_data_gen.c`, which git ignores); a loaded ROM
-takes precedence. The host builds run on synthetic waves when there is neither.
+takes precedence.
 
 ## Host simulator
 
@@ -106,7 +110,7 @@ files and its Python.
 base/.venv/bin/python base/tools/fm1_install.py app/build/dwgs8000.fwsc
 ```
 
-Without ROMs (the public build) the image is 155 KB; with a developer's ROMs built in, 295 KB: 3.7 KiB of the 32 KiB of RAM code, 63 KiB of the 96 KiB of RAM, and
+The public build's image is 280 KB, 128 KiB of it the own waves: 3.7 KiB of the 32 KiB of RAM code, 66 KiB of the 96 KiB of RAM, and
 116 KiB of the 336 KiB pool (the delay line and the voices). Bluetooth MIDI is fm1-base's own stack
 (`ble_stack = "own"`), so no whole AC79 SDK checkout is needed.
 
