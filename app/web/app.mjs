@@ -52,15 +52,30 @@ function onMessage(e) {
   }
 }
 
-const PORT = /DWGS|FM-?1/i;
-function pickPorts() {
-  const pick = (ports) => [...ports.values()].find((p) => PORT.test(p.name)) ?? null;
-  const input = pick(midi.access.inputs), output = pick(midi.access.outputs);
+// the FM-1's port names (fm1-base's tools/fm1ports.py): felucca-bsp calls its USB-MIDI port "Felucca"
+const PORT = /DWGS|FM-?1|Felucca/i;
+
+function attach(input, output) {
   if (midi.input && midi.input !== input) midi.input.onmidimessage = null;
   midi.input = input;
   midi.output = output;
   if (input) input.onmidimessage = onMessage;
-  return input && output;
+}
+
+// the port DWGS-8000 answers on: its ROM loader answers a status request with or without ROMs (the DW-8000's own
+// SysEx waits for them); resolves with that answer, or null
+async function findFm1() {
+  const inputs = [...midi.access.inputs.values()];
+  for (const output of [...midi.access.outputs.values()].filter((p) => PORT.test(p.name))) {
+    const input = inputs.find((i) => i.name === output.name) ?? inputs.find((i) => PORT.test(i.name));
+    if (!input) continue;
+    attach(input, output);
+    send(R.statusFrame());
+    const st = await expect((b) => R.parseReply(b), 1500);
+    if (st) return st;
+  }
+  attach(null, null);
+  return null;
 }
 
 async function connect() {
@@ -74,25 +89,24 @@ async function connect() {
     link("off", "MIDI access refused");
     return;
   }
-  midi.access.onstatechange = () => { if (!pickPorts()) link("off", "FM-1 unplugged"); };
+  midi.access.onstatechange = (e) => {
+    if (e.port === midi.output && e.port.state === "disconnected") { attach(null, null); link("off", "FM-1 unplugged"); }
+  };
   await hello();
 }
 
 async function hello() {
-  if (!pickPorts()) {
-    link("off", "No FM-1 found: plug it in over USB");
+  link("off", "Looking for the FM-1…");
+  const st = await findFm1();
+  if (!st) {
+    link("off", "No DWGS-8000 found: plug the FM-1 in over USB, with DWGS-8000 installed");
     return;
   }
-  send(sx.deviceId(CH));
-  const id = await expect((b) => (b.length === 5 && b[1] === 0x42 && b[3] === 0x03 ? true : null), 1500);
-  if (!id) {
-    link("warn", `${midi.output.name}: not DWGS-8000`);
+  if (st.arg === 0) {
+    link("warn", "DWGS-8000 · no ROMs yet: load them on the ROMs page");
     return;
   }
-  send(R.statusFrame());
-  const st = await expect((b) => R.parseReply(b), 3000);
-  if (st && st.arg === 0) link("warn", "DWGS-8000 · no ROMs yet: load them on the ROMs page");
-  else link("on", "DWGS-8000 connected");
+  link("on", "DWGS-8000 connected");
   sync();
 }
 
@@ -394,7 +408,11 @@ function showRoms() {
 async function loadRoms() {
   const set = romSet();
   if (!set.whole) return;
-  if (!midi.output) { status("rom-status", "Connect the FM-1 first", "bad"); return; }
+  if (!midi.output) {
+    status("rom-status", "Connecting to the FM-1…");
+    if (midi.access) await hello(); else await connect();
+    if (!midi.output) { status("rom-status", `Not connected: ${$("link-text").textContent}`, "bad"); return; }
+  }
   busy = true;
   $("rom-load").disabled = true;
   try {
@@ -415,6 +433,7 @@ async function loadRoms() {
     if (!r || r.code !== 0) throw new Error(r ? r.text : "no answer at the end");
     status("rom-status", "Loaded: the FM-1 plays your ROMs", "ok");
     link("on", "DWGS-8000 connected");
+    setTimeout(sync, 500);
   } catch (e) {
     status("rom-status", `Not loaded: ${e.message}`, "bad");
   } finally {
