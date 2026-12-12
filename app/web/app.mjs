@@ -2,7 +2,7 @@
 // DWGS-8000's page: the editor (the DW-8000's SysEx: data dumps, parameter changes, write requests), the ROM loader
 // (romsysex.mjs) and the presets, over Web MIDI to the FM-1.
 import * as R from "./romsysex.mjs";
-import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, programNumber } from "./params.mjs";
+import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, isVoiceMessage, programNumber } from "./params.mjs";
 import { decodeTape, wavSamples } from "./tape.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -78,6 +78,31 @@ async function findFm1() {
   return null;
 }
 
+/* ---------------------------------------------------------------- a keyboard --- */
+// a MIDI keyboard on the computer, played through the page: the FM-1 is a USB device and cannot host one, and the
+// computer does not pass one USB device's MIDI to another by itself. The choice is kept ("" for none, by choice).
+const KEYBOARD_PREF = "dwgs8000.keyboard";
+let keyboard = null;
+
+const keyboards = () => (midi.access ? [...midi.access.inputs.values()] : [])
+  .filter((p) => p.state === "connected" && !PORT.test(p.name));
+
+function listKeyboards() {
+  const sel = $("keyboard");
+  const list = keyboards();
+  const saved = localStorage.getItem(KEYBOARD_PREF);
+  const want = saved ?? list[0]?.name ?? "";
+  sel.replaceChildren(new Option("No keyboard", ""), ...list.map((p) => new Option(p.name, p.name)));
+  sel.value = list.some((p) => p.name === want) ? want : "";
+  useKeyboard(sel.value);
+}
+
+function useKeyboard(name) {
+  if (keyboard && keyboard.name !== name) keyboard.onmidimessage = null;
+  keyboard = keyboards().find((p) => p.name === name) ?? null;
+  if (keyboard) keyboard.onmidimessage = (e) => { if (midi.output && isVoiceMessage(e.data)) midi.output.send(e.data); };
+}
+
 async function connect() {
   if (!navigator.requestMIDIAccess) {
     link("off", "This browser has no Web MIDI: use Chrome or Edge");
@@ -91,7 +116,9 @@ async function connect() {
   }
   midi.access.onstatechange = (e) => {
     if (e.port === midi.output && e.port.state === "disconnected") { attach(null, null); link("off", "FM-1 unplugged"); }
+    if (e.port.type === "input" && !PORT.test(e.port.name)) listKeyboards();
   };
+  listKeyboards();
   await hello();
 }
 
@@ -571,6 +598,7 @@ function dropZone(el, onFiles) {
 
 function wire() {
   $("connect").onclick = () => (midi.access ? hello() : connect());
+  $("keyboard").onchange = (e) => { localStorage.setItem(KEYBOARD_PREF, e.target.value); useKeyboard(e.target.value); };
   $("data").oninput = (e) => setValue(state.sel, +e.target.value);
   $("dec").onclick = () => setValue(state.sel, state.values[state.sel] - 1);
   $("inc").onclick = () => setValue(state.sel, state.values[state.sel] + 1);

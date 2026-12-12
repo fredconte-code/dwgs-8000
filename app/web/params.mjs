@@ -81,4 +81,7 @@ export function dumpsIn(bytes) {
 }
 
 // the DW-8000's program numbers: index 0..63 is 11..88
+// what a keyboard's message the page passes on to the FM-1: notes, controllers, bend, pressure, program changes
+export const isVoiceMessage = (b) => b.length > 0 && b[0] >= 0x80 && b[0] < 0xf0;
+
 export const programNumber = (i) => (Math.floor(i / 8) + 1) * 10 + (i % 8) + 1;
