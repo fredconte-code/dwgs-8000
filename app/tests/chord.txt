@@ -1,0 +1,75 @@
+# Chord mode (ui/chord.c) on REC: build/sim tests/chord.txt OUT_DIR
+wait 100
+# program 33, whose notes end quickly in either bank (as tests/arp.txt), so the voices counted are the chord's
+turn PRESET 18
+wait 20
+expect program 33
+expect chord_on 0
+# REC: chord mode on, with its page
+press REC
+wait 20
+expect chord_on 1
+expect page 6
+shot chord.png 2
+# a key, a chord: C4 in C major, C E G
+key 7 100
+wait 50
+expect voices 3
+key 7 0
+wait 2000
+expect voices 0
+# K3: sevenths; D plays D F A C
+turn K3 1
+wait 20
+expect chord_type 1
+key 9 100
+wait 50
+expect voices 4
+key 9 0
+wait 2000
+# REC held and a key: the key (D), and no note sounds; REC's release leaves chord mode on
+down REC
+key 9 100
+wait 50
+expect voices 0
+key 9 0
+up REC
+wait 20
+expect chord_key 2
+expect chord_on 1
+expect page 6
+# with the arpeggiator: one key, its chord arpeggiated; nothing left on after
+press ARP
+wait 20
+expect arp_on 1
+key 7 100
+wav chord-arp.wav
+wait 1000
+wavstop
+expect peak_db_min -40
+key 7 0
+press ARP
+wait 2000
+expect voices 0
+# SAVE on its page keeps the settings; chord mode itself starts off
+press REC
+wait 20
+expect page 6
+press SAVE
+reboot
+wait 100
+expect chord_on 0
+expect chord_key 2
+expect chord_type 1
+# REC on its page: off, and a key is a note again
+press REC
+wait 20
+expect chord_on 1
+press REC
+wait 20
+expect chord_on 0
+expect page 0
+key 7 100
+wait 50
+expect voices 1
+key 7 0

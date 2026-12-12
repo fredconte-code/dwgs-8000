@@ -20,10 +20,10 @@ expect edited 1
 turn ALGO -70
 turn ALGO 10
 expect value 10
-# COMPARE (REC) plays the stored program, then the edit again
-press REC
+# COMPARE (EDIT held) plays the stored program, then the edit again
+hold EDIT 600
 expect comparing 1
-press REC
+hold EDIT 600
 expect comparing 0
 expect value 10
 # WRITE: SAVE twice

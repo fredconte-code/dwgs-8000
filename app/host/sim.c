@@ -8,6 +8,8 @@
  *   key K VEL             key K (0 = F3 .. 26 = G5) down with VEL, or up with VEL 0
  *   turn ENC N            SELECT ALGO PRESET K1 K2 K3 K4, N detents (negative: back)
  *   press BTN             FX SEL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY REC OCT- OCT+
+ *   hold BTN MS           a button held MS milliseconds
+ *   down BTN | up BTN     a button pressed, and let go (between them, other commands)
  *   midi S D1 D2          a MIDI message (hex bytes)
  *   shot FILE.png [SCALE] the screen
  *   splash FILE.png [SCALE]  the boot screen
@@ -20,9 +22,9 @@
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
  *                         rom_same_as_build (the flash's ROM and the build's data the same), arp_on, arp_note
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
- *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, mono (STEREO off, as the audio
- *                         thread has it), bank_own (bank A's
- *                         programs that are the own bank's, dw_presets.c)
+ *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, chord_on,
+ *                         chord_key (0 C .. 11 B), chord_type (the audio thread's), mono (STEREO off, as the audio
+ *                         thread has it), bank_own (bank A's programs that are the own bank's, dw_presets.c)
  */
 #include <math.h>
 #include <stddef.h>
@@ -208,6 +210,12 @@ static int expect(const char *what, int want, int line)
         got = app.seq.key;
     else if (!strcmp(what, "seq_octave"))
         got = app.seq.octave;
+    else if (!strcmp(what, "chord_on"))
+        got = app.chord.on;
+    else if (!strcmp(what, "chord_key"))
+        got = app.chord.cfg.key;
+    else if (!strcmp(what, "chord_type"))
+        got = app.chord.cfg.type;
     else if (!strcmp(what, "mono"))
         got = app.mono_audio;
     else if (!strcmp(what, "bank_own")) {
@@ -333,6 +341,24 @@ int main(int argc, char **argv)
                 fails++;
             } else {
                 dw_app_button(&app, k, 1);
+                dw_app_button(&app, k, 0);
+            }
+        } else if (!strcmp(cmd, "down") || !strcmp(cmd, "up")) {
+            int k = lookup(a, BTN_NAMES, NBTN);
+            if (k < 0) {
+                fprintf(stderr, "line %d: no button %s\n", ln, a);
+                fails++;
+            } else {
+                dw_app_button(&app, k, cmd[0] == 'd');
+            }
+        } else if (!strcmp(cmd, "hold")) {      /* hold BTN MS: down, MS milliseconds, up */
+            int k = lookup(a, BTN_NAMES, NBTN);
+            if (k < 0) {
+                fprintf(stderr, "line %d: no button %s\n", ln, a);
+                fails++;
+            } else {
+                dw_app_button(&app, k, 1);
+                run_ms((uint32_t)atoi(b));
                 dw_app_button(&app, k, 0);
             }
         } else if (!strcmp(cmd, "midi")) {

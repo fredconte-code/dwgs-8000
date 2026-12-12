@@ -810,6 +810,43 @@ static void page_arp(const dw_app_t *a)
     }
 }
 
+static void page_chord(const dw_app_t *a)
+{
+    static const char *const NAME[NCHORDF] = {"KEY", "SCALE", "CHORD", "VOICING"};
+    static const char *const KEY[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const chord_cfg_t *c = &a->set.chord;
+    int par = c->scale == CHORD_PAR_MAJOR || c->scale == CHORD_PAR_MINOR, i;
+    header(a, a->chord_on ? "CHORDS  ON" : "CHORDS  OFF");
+    for (i = 0; i < NCHORDF; i++) {
+        int y = 22 + i * 36, sel = i == a->chord_sel;
+        const char *v = i == CHORDF_KEY ? (par ? "ANY" : KEY[c->key % 12])
+                        : i == CHORDF_SCALE ? CHORD_SCALE_NAME[c->scale % CHORD_NSCALE]
+                        : i == CHORDF_TYPE  ? CHORD_TYPE_NAME[c->type % CHORD_NTYPE]
+                                            : CHORD_VOICING_NAME[c->voicing % CHORD_NVOICING];
+        if (!gfx_band_hits(y, 32))
+            continue;
+        gfx_rect(4, y, 232, 32, sel ? C_PANEL2 : C_PANEL);
+        if (sel)
+            gfx_rect(4, y, 3, 32, C_BLUE);
+        gfx_text(14, y + 6, NAME[i], sel ? C_TEXT : C_GREY, 1);
+        gfx_text(14, y + 19, i == CHORDF_KEY ? "K1" : i == CHORDF_SCALE ? "K2" : i == CHORDF_TYPE ? "K3" : "K4", C_DIM,
+                 1);
+        gfx_text_right(228, y + 9, v, C_ORANGE, 2);
+    }
+    if (gfx_band_hits(168, 72)) {
+        if (a->msg_until) {
+            gfx_text(10, 200, a->msg[0], C_TEXT, 2);
+            gfx_text(10, 220, a->msg[1], C_BLUE, 1);
+        } else {
+            gfx_text(10, 172, "ONE KEY, A WHOLE CHORD OF THE SCALE", C_DIM, 1);
+            gfx_text(10, 186, "HOLD REC + A KEY: THE KEY", C_DIM, 1);
+            gfx_text(10, 200, "SELECT: ITEM   ALGO OR K1-K4: VALUE", C_DIM, 1);
+            gfx_text(10, 214, "REC AGAIN: OFF   SAVE: KEEP IT", C_DIM, 1);
+            gfx_text(10, 228, "WITH ARP ON IT PLAYS THE CHORDS", C_DIM, 1);
+        }
+    }
+}
+
 static void note_text(int n, char *t)       /* C4 = 60 */
 {
     static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -905,6 +942,7 @@ void ui_draw(const dw_app_t *a, uint16_t *px, int y0, int h)
     case PAGE_ENV: page_env(a); break;
     case PAGE_GLOBAL: page_global(a); break;
     case PAGE_ARP: page_arp(a); break;
+    case PAGE_CHORD: page_chord(a); break;
     case PAGE_SEQ: page_seq(a); break;
     default: page_main(a); break;
     }

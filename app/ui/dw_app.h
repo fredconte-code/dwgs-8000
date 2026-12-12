@@ -7,6 +7,7 @@
 
 #include "arp.h"
 #include "seq.h"
+#include "chord.h"
 #include "dw_engine.h"
 
 /* the FM-1's controls (fm1-base plat.h order) */
@@ -16,13 +17,14 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 #define NKEY 27                /* F3 .. G5 */
 #define KEY_BASE_NOTE 53
 
-enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, NPAGE };
+enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, PAGE_CHORD, NPAGE };
 enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, GLOBAL_STEREO, GLOBAL_RESTORE, NGLOBAL };
 enum { ARPF_MODE, ARPF_RANGE, ARPF_TEMPO, ARPF_DIV, ARPF_GATE, ARPF_LATCH, NARPF };   /* the ARP page's rows */
 /* the SEQ page: a row a track, then the clock row; a track's fields (K1..K4), the clock row's (K1..K3) */
 enum { SEQF_STEPS, SEQF_PULSES, SEQF_ROTATE, SEQF_NOTE, NSEQF };
 enum { SEQC_TEMPO, SEQC_DIV, SEQC_GATE };
 #define SEQ_ROWS (SEQ_TRACKS + 1)
+enum { CHORDF_KEY, CHORDF_SCALE, CHORDF_TYPE, CHORDF_VOICING, NCHORDF };   /* the CHORD page's rows (K1..K4) */
 
 /* the store's objects: each bank in two halves (an object holds 3840 bytes), then the settings */
 enum { STORE_BANK_A0, STORE_BANK_A1, STORE_BANK_B0, STORE_BANK_B1, STORE_SETTINGS, NSTORE };
@@ -42,11 +44,13 @@ typedef struct {
     arp_cfg_t arp;             /* the arpeggiator's settings (it starts off); its bpm is the instrument's tempo */
     seq_cfg_t seq;             /* the sequencer's pattern (it starts stopped) */
     uint8_t mono;              /* 1: GLOBAL's STEREO off (0, the default: the delay's echoes spread) */
-    uint8_t rsv[2];
+    chord_cfg_t chord;         /* chord mode's key, scale, chord and voicing (it starts off); in what was padding,
+                                * zero (C major triads) in settings saved before it */
+    uint8_t rsv[1];
 } dw_settings_t;
 
 enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
-       CMD_ARP_CFG, CMD_SEQ_ON, CMD_SEQ_CFG, CMD_SEQ_OCTAVE, CMD_MONO };
+       CMD_ARP_CFG, CMD_SEQ_ON, CMD_SEQ_CFG, CMD_SEQ_OCTAVE, CMD_MONO, CMD_CHORD_ON, CMD_CHORD_CFG };
 typedef struct {
     uint8_t type, a, b, c;
 } dw_cmd_t;
@@ -61,12 +65,15 @@ typedef struct {
     dw_settings_t set;
     int bank_sel, prog;        /* 0/1, 0..63 */
     int param;                 /* the selected parameter (index) */
-    int page, global_sel, arp_sel, seq_sel;
-    int arp_on, seq_on;        /* the UI's view; the arpeggiator and the sequencer themselves are the audio thread's */
+    int page, global_sel, arp_sel, seq_sel, chord_sel;
+    int arp_on, seq_on, chord_on;   /* the UI's view; the arpeggiator, sequencer and chords are the audio thread's */
     int edited, comparing, hold;
     uint32_t write_armed;      /* SAVE pressed once: the time; 0 none */
-    int restore_bank;
-    int mono_audio;            /* the audio thread's copy of set.mono (CMD_MONO) */          /* GLOBAL's RESTORE BANK: the bank SAVE twice restores (0 A, 1 B) */
+    int restore_bank;          /* GLOBAL's RESTORE BANK: the bank SAVE twice restores (0 A, 1 B) */
+    uint32_t rec_down, edit_down;   /* when REC and EDIT went down (ms | 1); 0 up */
+    int rec_keyed;             /* a key pressed while REC was held set the chords' key: its release does nothing more */
+    int edit_held;             /* EDIT held long enough: COMPARE toggled, its release does nothing more */
+    int mono_audio;            /* the audio thread's copy of set.mono (CMD_MONO) */
     uint32_t now;              /* ms */
     char msg[2][24];
     uint32_t msg_until;
@@ -77,6 +84,7 @@ typedef struct {
     int factory_banks;
     arp_t arp;
     seq_t seq;
+    chord_t chord;
     /* audio-thread queue */
     dw_cmd_t q[DW_CMDQ];
     volatile uint32_t q_head, q_tail;

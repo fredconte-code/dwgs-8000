@@ -11,6 +11,7 @@
 #define BANK_MAGIC 0x44574231u         /* "DWB1" */
 #define HALF (DW_PROGRAMS / 2)
 #define WRITE_WINDOW_MS 3000u
+#define EDIT_COMPARE_MS 500u           /* EDIT held this long: COMPARE */
 #define SAY_MS 1400u
 
 static const int KNOB_PARAM[4] = {P_CUTOFF, P_RESO, P_EG_INT, P_DL_LEVEL};
@@ -49,6 +50,16 @@ static void arp_emit(void *ctx, int note, int velocity)
 
 static void seq_emit(void *ctx, int note, int velocity) { arp_emit(((dw_app_t *)ctx)->synth, note, velocity); }
 
+/* what chord mode plays (a chord, or the note itself): to the arpeggiator when it is on, else to the synth */
+static void chord_out(void *ctx, int note, int velocity)
+{
+    dw_app_t *a = ctx;
+    if (a->arp.on)
+        arp_note(&a->arp, note, velocity);
+    else
+        arp_emit(a->synth, note, velocity);
+}
+
 static void seq_tick(void *ctx) { arp_clock(&((dw_app_t *)ctx)->arp); }   /* the arpeggiator in time with it */
 
 static void seq_cfg(seq_t *s, int field, int v)   /* field: track x NSEQF + SEQF_*, or the clock row's */
@@ -68,16 +79,25 @@ static void seq_cfg(seq_t *s, int field, int v)   /* field: track x NSEQF + SEQF
     }
 }
 
-/* a note from the keys or MIDI: to the arpeggiator when it is on; else, while the sequencer runs, a key that
- * transposes it (its release still goes to the synth: a note held from before ends); else to the synth */
+/* a note from the keys or MIDI: while the sequencer runs (the arpeggiator off), a key that transposes it (its release
+ * still goes on: a note held from before ends); else through chord mode (a chord, or the note) to the arpeggiator
+ * when it is on, else to the synth */
 static void note_route(dw_app_t *a, int note, int velocity)   /* velocity 0: off */
 {
-    if (a->arp.on)
-        arp_note(&a->arp, note, velocity);
-    else if (a->seq.running && velocity)
+    if (!a->arp.on && a->seq.running && velocity)
         seq_key(&a->seq, note);
     else
-        arp_emit(a->synth, note, velocity);
+        chord_note(&a->chord, note, velocity);
+}
+
+static void chord_cfg(chord_cfg_t *c, int field, int v)
+{
+    switch (field) {
+    case CHORDF_KEY: c->key = (uint8_t)v; break;
+    case CHORDF_SCALE: c->scale = (uint8_t)v; break;
+    case CHORDF_TYPE: c->type = (uint8_t)v; break;
+    default: c->voicing = (uint8_t)v; break;
+    }
 }
 
 static void arp_cfg(arp_t *r, int field, int v)
@@ -125,8 +145,8 @@ void dw_app_audio(dw_app_t *a, float *out, float *right, uint32_t n)
         case CMD_PARAM: dw_synth_param(s, c.a, c.b); break;
         case CMD_MIDI: dw_app_midi_audio(a, c.a, c.b, c.c); break;
         case CMD_TUNE: s->tune = c.a; break;
-        case CMD_ALL_OFF: arp_clear(&a->arp); dw_synth_all_off(s); break;
-        case CMD_PANIC: arp_clear(&a->arp); seq_stop(&a->seq); dw_synth_panic(s); break;
+        case CMD_ALL_OFF: chord_clear(&a->chord); arp_clear(&a->arp); dw_synth_all_off(s); break;
+        case CMD_PANIC: chord_clear(&a->chord); arp_clear(&a->arp); seq_stop(&a->seq); dw_synth_panic(s); break;
         case CMD_HOLD: dw_synth_midi(s, 0xB0, 64, c.a ? 127 : 0); break;
         case CMD_ARP_ON: arp_set_on(&a->arp, c.a); break;
         case CMD_ARP_CFG: arp_cfg(&a->arp, c.a, c.b); break;
@@ -138,6 +158,8 @@ void dw_app_audio(dw_app_t *a, float *out, float *right, uint32_t n)
         case CMD_SEQ_CFG: seq_cfg(&a->seq, c.a, c.b); break;
         case CMD_SEQ_OCTAVE: seq_octave(&a->seq, c.a - 1); break;
         case CMD_MONO: a->mono_audio = c.a; break;
+        case CMD_CHORD_ON: a->chord.on = c.a; break;
+        case CMD_CHORD_CFG: chord_cfg(&a->chord.cfg, c.a, c.b); break;
         default: break;
         }
     }
@@ -213,6 +235,7 @@ static void settings_defaults(dw_settings_t *s)
     s->magic = SETTINGS_MAGIC;
     arp_defaults(&s->arp);
     seq_defaults(&s->seq);
+    chord_defaults(&s->chord);
 }
 
 static void settings_load(dw_app_t *a)
@@ -223,6 +246,8 @@ static void settings_load(dw_app_t *a)
         || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp)
         || !seq_cfg_valid(&s->seq))
         settings_defaults(s);
+    if (!chord_cfg_valid(&s->chord))
+        chord_defaults(&s->chord);
 }
 
 static int settings_save(dw_app_t *a) { return a->store.save ? a->store.save(STORE_SETTINGS, &a->set, sizeof a->set) : -1; }
@@ -390,6 +415,66 @@ static void seq_switch(dw_app_t *a, int on)
     dw_app_say(a, "SEQ", on ? "PLAY" : "STOP");
 }
 
+/* chord mode: on with the CHORD page (REC), as the arpeggiator with its own */
+static void chord_switch(dw_app_t *a, int on)
+{
+    release_keys(a);                               /* what sounds now ends first, as a note or as a chord */
+    push(a, CMD_ALL_OFF, 0, 0, 0);
+    a->chord_on = on;
+    push(a, CMD_CHORD_ON, on, 0, 0);
+    dw_app_say(a, "CHORDS", on ? "ON" : "OFF");
+}
+
+static void rec_tap(dw_app_t *a)                   /* on, with its page; on its page, off; elsewhere, its page */
+{
+    if (!a->chord_on) {
+        chord_switch(a, 1);
+        a->page = PAGE_CHORD;
+    } else if (a->page == PAGE_CHORD) {
+        chord_switch(a, 0);
+        a->page = PAGE_MAIN;
+    } else {
+        a->page = PAGE_CHORD;
+    }
+}
+
+static void chord_change(dw_app_t *a, int field, int delta)
+{
+    static const int N[NCHORDF] = {12, CHORD_NSCALE, CHORD_NTYPE, CHORD_NVOICING};
+    chord_cfg_t *c = &a->set.chord;
+    uint8_t *f = field == CHORDF_KEY ? &c->key : field == CHORDF_SCALE ? &c->scale : field == CHORDF_TYPE ? &c->type
+                                                                                                       : &c->voicing;
+    int v = field == CHORDF_KEY ? ((*f + delta) % 12 + 12) % 12 : clampi(*f + delta, 0, N[field] - 1);
+    *f = (uint8_t)v;
+    a->chord_sel = field;
+    push(a, CMD_CHORD_CFG, field, v, 0);
+}
+
+/* REC held, a key: the chords' key (chord mode on, its page shown); the key does not sound */
+static void chord_key(dw_app_t *a, int note)
+{
+    static const char *const NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    a->set.chord.key = (uint8_t)(note % 12);
+    push(a, CMD_CHORD_CFG, CHORDF_KEY, a->set.chord.key, 0);
+    a->rec_keyed = 1;
+    if (!a->chord_on)
+        chord_switch(a, 1);
+    a->page = PAGE_CHORD;
+    a->chord_sel = CHORDF_KEY;
+    dw_app_say(a, "KEY", NAME[a->set.chord.key]);
+}
+
+static void compare_toggle(dw_app_t *a)
+{
+    if (!a->edited && !a->comparing) {
+        dw_app_say(a, "COMPARE", "NOT EDITED");
+    } else {
+        a->comparing = !a->comparing;
+        push_program(a, a->comparing ? &a->stored : &a->edit);
+        dw_app_say(a, "COMPARE", a->comparing ? "STORED" : "EDITED");
+    }
+}
+
 static void seq_push_track(dw_app_t *a, int track)
 {
     const seq_track_t *t = &a->set.seq.t[track];
@@ -453,6 +538,8 @@ void dw_app_enc(dw_app_t *a, int enc, int delta)
             a->arp_sel = clampi(a->arp_sel + delta, 0, NARPF - 1);
         } else if (a->page == PAGE_SEQ) {
             a->seq_sel = clampi(a->seq_sel + delta, 0, SEQ_ROWS - 1);
+        } else if (a->page == PAGE_CHORD) {
+            a->chord_sel = clampi(a->chord_sel + delta, 0, NCHORDF - 1);
         } else {
             int panel = DW_PARAM[a->param].panel ? DW_PARAM[a->param].panel : 11, i;
             for (i = 0; i < (delta > 0 ? delta : -delta); i++)
@@ -467,12 +554,16 @@ void dw_app_enc(dw_app_t *a, int enc, int delta)
             arp_change(a, delta);
         else if (a->page == PAGE_SEQ)
             seq_change(a, a->seq_sel < SEQ_TRACKS ? SEQF_PULSES : SEQC_TEMPO, delta);
+        else if (a->page == PAGE_CHORD)
+            chord_change(a, a->chord_sel, delta);
         else
             dw_app_set_param(a, a->param, a->edit.p[a->param] + delta);
         break;
     default:
         if (enc >= ENC_K1 && enc <= ENC_K4 && a->page == PAGE_SEQ) {
             seq_change(a, enc - ENC_K1, delta);
+        } else if (enc >= ENC_K1 && enc <= ENC_K4 && a->page == PAGE_CHORD) {
+            chord_change(a, enc - ENC_K1, delta);
         } else if (enc >= ENC_K1 && enc <= ENC_K4) {
             int p = KNOB_PARAM[enc - ENC_K1];
             dw_app_select_param(a, p);
@@ -487,12 +578,30 @@ static void page_toggle(dw_app_t *a, int page) { a->page = a->page == page ? PAG
 void dw_app_button(dw_app_t *a, int btn, int down)
 {
     char t[24];
+    a->dirty = 1;
+    /* REC: a tap, chord mode (as ARP); held, a key sets the chords' key (dw_app_key). EDIT: a tap, the grid; held
+     * 0.5 s, COMPARE (dw_app_time). Both act on release unless their hold did */
+    if (btn == BTN_REC || btn == BTN_EDIT) {
+        uint32_t *at = btn == BTN_REC ? &a->rec_down : &a->edit_down;
+        if (down) {
+            *at = a->now | 1u;
+            if (btn == BTN_REC)
+                a->rec_keyed = 0;
+            else
+                a->edit_held = 0;
+        } else if (*at) {
+            *at = 0;
+            if (btn == BTN_REC && !a->rec_keyed)
+                rec_tap(a);
+            else if (btn == BTN_EDIT && !a->edit_held)
+                page_toggle(a, PAGE_GRID);
+        }
+        return;
+    }
     if (!down)
         return;
-    a->dirty = 1;
     switch (btn) {
     case BTN_HOME: a->page = PAGE_MAIN; break;
-    case BTN_EDIT: page_toggle(a, PAGE_GRID); break;
     case BTN_GLO: page_toggle(a, PAGE_GLOBAL); break;
     case BTN_ENV:
         if (a->page == PAGE_ENV)                   /* again: the other envelope */
@@ -525,7 +634,7 @@ void dw_app_button(dw_app_t *a, int btn, int down)
                 dw_app_say(a, t, "SAVE AGAIN");
                 a->msg_until = a->now + WRITE_WINDOW_MS;
             }
-        } else if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP || a->page == PAGE_SEQ) {
+        } else if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP || a->page == PAGE_SEQ || a->page == PAGE_CHORD) {
             int ok = settings_save(a) == 0;
             dw_app_say(a, ok ? "SETTINGS" : "SAVE", ok ? "SAVED" : "FAILED");
         } else if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {
@@ -555,15 +664,6 @@ void dw_app_button(dw_app_t *a, int btn, int down)
         }
         break;
     case BTN_SEQ: page_toggle(a, PAGE_SEQ); break;   /* the sequencer's page; PLAY starts and stops it */
-    case BTN_REC:
-        if (!a->edited && !a->comparing) {
-            dw_app_say(a, "COMPARE", "NOT EDITED");
-        } else {
-            a->comparing = !a->comparing;
-            push_program(a, a->comparing ? &a->stored : &a->edit);
-            dw_app_say(a, "COMPARE", a->comparing ? "STORED" : "EDITED");
-        }
-        break;
     case BTN_PLAY: seq_switch(a, !a->seq_on); break;   /* the sequencer, from any page (HOLD: on GLOBAL) */
     case BTN_OCTDN:
     case BTN_OCTUP: {
@@ -593,7 +693,9 @@ void dw_app_key(dw_app_t *a, int key, int down, int velocity)
     if (key < 0 || key >= NKEY)
         return;
     bit = 1u << key;
-    if (down && !(a->keys & bit)) {
+    if (down && a->rec_down) {                     /* REC held: the chords' key, not a note (nor its release) */
+        chord_key(a, KEY_BASE_NOTE + key);
+    } else if (down && !(a->keys & bit)) {
         int note = KEY_BASE_NOTE + key + 12 * a->set.octave;
         a->keys |= bit;
         a->key_note[key] = (int8_t)note;
@@ -707,6 +809,11 @@ void dw_app_time(dw_app_t *a, uint32_t ms)
     }
     if (a->write_armed && ms - a->write_armed >= WRITE_WINDOW_MS)
         a->write_armed = 0;
+    if (a->edit_down && !a->edit_held && ms - a->edit_down >= EDIT_COMPARE_MS) {
+        a->edit_held = 1;
+        compare_toggle(a);
+        a->dirty = 1;
+    }
 }
 
 int dw_app_lit_buttons(const dw_app_t *a)
@@ -714,7 +821,7 @@ int dw_app_lit_buttons(const dw_app_t *a)
     int b = 0, p = a->param;
     if (a->page == PAGE_MAIN)
         b |= 1 << BTN_HOME;
-    if (a->page == PAGE_GRID)
+    if (a->page == PAGE_GRID || (a->comparing && (a->now / 250u) & 1u))
         b |= 1 << BTN_EDIT;
     if (a->page == PAGE_ENV)
         b |= 1 << BTN_ENV;
@@ -730,7 +837,7 @@ int dw_app_lit_buttons(const dw_app_t *a)
         b |= 1 << BTN_SEL;
     if (a->edited && (!a->write_armed || (a->now / 150u) & 1u))
         b |= 1 << BTN_SAVE;
-    if (a->comparing)
+    if (a->chord_on)
         b |= 1 << BTN_REC;
     if (a->page == PAGE_SEQ)
         b |= 1 << BTN_SEQ;
@@ -753,6 +860,8 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store)
     a->factory_banks = dw_factory_banks();
     settings_load(a);
     arp_init(&a->arp, arp_emit, synth);
+    chord_init(&a->chord, chord_out, a);
+    a->chord.cfg = a->set.chord;
     a->arp.cfg = a->set.arp;
     seq_init(&a->seq, seq_emit, seq_tick, a);
     a->seq.cfg = a->set.seq;

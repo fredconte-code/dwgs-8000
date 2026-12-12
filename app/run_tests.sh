@@ -9,11 +9,13 @@ run() {
     ./build/test_beam
     ./build/test_arp
     ./build/test_seq
+    ./build/test_chord
     mkdir -p build/test-out
     ./build/sim tests/basic.txt build/test-out
     ./build/sim tests/sysex.txt build/test-out
     ./build/sim tests/arp.txt build/test-out
     ./build/sim tests/seq.txt build/test-out
+    ./build/sim tests/chord.txt build/test-out
     node tests/rom_frames.mjs build/test-out
     ./build/sim tests/romload.txt build/test-out
 }
