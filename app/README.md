@@ -50,14 +50,14 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | ENV | Both envelopes; ENV again switches between the VCF and the VCA envelope |
 | LFO, FX | Step through the MG and the delay parameters |
 | SAVE | WRITE: press twice within 3 s to store the edit in the current slot. On the GLOBAL page it saves the settings |
-| SEQ | The Euclidean sequencer: running, with its page. Four tracks (A-D), each PULSES notes spread evenly over STEPS (1-32), turned by ROTATE, on a note of its own; each loops its own length. SELECT picks a track or the clock row; K1-K4 set the track's steps, pulses, rotation and note (ALGO: pulses), or on the clock row the tempo (shared with the arpeggiator, which then plays in time with it), division and gate. While it runs (the arpeggiator off) a key sets the pattern's key, C as written, the key's own octave left out, and does not sound; OCT- / OCT+ set the pattern's octave (up to 4 either way); the clock row shows them. SEQ again on its page stops it; SAVE there keeps the pattern. Follows MIDI clock, start and stop (`ui/seq.c`) |
+| SEQ | The Euclidean sequencer's page (SEQ again closes it; PLAY starts and stops the sequencer from any page). Four tracks (A-D), each PULSES notes spread evenly over STEPS (1-32), turned by ROTATE, on a note of its own; each loops its own length. SELECT picks a track or the clock row; K1-K4 set the track's steps, pulses, rotation and note (ALGO: pulses), or on the clock row the tempo (shared with the arpeggiator, which then plays in time with it), division and gate. While it runs (the arpeggiator off) a key sets the pattern's key, C as written, the key's own octave left out, and does not sound; OCT- / OCT+ set the pattern's octave (up to 4 either way); the clock row shows them. SAVE on its page keeps the pattern. Follows MIDI clock, start and stop (`ui/seq.c`) |
 | REC | COMPARE: the stored program against the edit |
 | ARP | The arpeggiator: on, with its page (mode UP, DOWN, UP-DOWN, ORDER, RANDOM; range 1-4 octaves; tempo 40-240 BPM, or MIDI clock when it comes; division 1/4 to 1/32 with triplets; gate; latch). ARP again on its page turns it off; SAVE there keeps its settings. Keys and MIDI notes play it (`ui/arp.c`) |
-| PLAY | Hold |
-| GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2) |
+| PLAY | Starts and stops the Euclidean sequencer (lit while it runs) |
+| GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too) |
 | MIDI | As the DW-8000's MIDI implementation (service manual): notes (folded into 24..108), pitch bend, CC 1 (OSC MG) and CC 2 (VCF MG) at 5 bits, CC 7 volume, CC 64 hold, CC 65 portamento, aftertouch at 6 bits (poly pressure taken as the highest), program change (0..63 bank A, 64..127 bank B: the DW-8000 folds 64..127 onto 0..63) |
 | SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; and the ROM loader's (`ui/romload.h`) |
-| Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`) |
+| Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`); the boot screen stays 1.5 s longer, the keys already playing |
 
 ## Layout
 

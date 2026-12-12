@@ -1,10 +1,12 @@
 # The Euclidean sequencer (ui/seq.c) through the instrument: build/sim tests/seq.txt OUT_DIR
 wait 100
 expect seq_on 0
-# SEQ: running, with its page; the default pattern plays
+# SEQ opens its page, stopped; PLAY starts it and the default pattern plays
 press SEQ
-expect seq_on 1
 expect page 5
+expect seq_on 0
+press PLAY
+expect seq_on 1
 wav seq.wav
 wait 2000
 wavstop
@@ -51,22 +53,22 @@ press OCT-
 wait 20
 expect seq_octave -1
 press OCT+
-# away from its page SEQ shows it again; on its page it stops
-press HOME
+# SEQ again closes the page, still running; PLAY stops it from any page
+press SEQ
+expect page 0
+expect seq_on 1
+press PLAY
+expect seq_on 0
 press SEQ
 expect page 5
-expect seq_on 1
 press SEQ
-expect seq_on 0
-expect page 0
 # with the arpeggiator: both on one clock
-press SEQ
+press PLAY
 press ARP
 key 7 100
 wait 1000
 expect arp_ext 1
 key 7 0
 press ARP
-press SEQ
-press SEQ
+press PLAY
 expect seq_on 0

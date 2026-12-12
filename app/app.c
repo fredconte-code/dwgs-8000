@@ -20,10 +20,12 @@ static float render_buf[APP_BLOCK];
 static int no_rom;                       /* no ROM to play: one loading (ui/romload.c) */
 static volatile int32_t midi_program = -1;   /* a program change from MIDI in, for the main loop */
 static uint32_t beam_t0;                 /* the power-on beam's start (plat_ms) */
+static uint32_t splash_until;            /* the boot screen stays up until then (plat_ms); 0 once it is gone */
 static int beam_on;
 typedef char beam_fits_the_panel[(BEAM_NB == NB && BEAM_NKEYS == NKEYS) ? 1 : -1];
 
 #define BAND_ROWS 40                     /* the screen in six strips through gfx.c's canvas */
+#define SPLASH_HOLD_MS 1500u             /* the boot screen kept this much longer at power-on (it plays meanwhile) */
 #define FULL_SCALE 8388607.0f            /* the render's 24 bits */
 
 /* ------------------------------------------------------------------ the player's ROMs --- */
@@ -286,11 +288,19 @@ static void screen_reset(void)           /* after a load: the instrument's scree
     dw.dirty = 1;
 }
 
-void app_ui_init(void)
+void app_ui_init(void)                   /* at power-on, and again whenever the platform gives the screen back */
 {
+    static int booted;
     palette_set(2);
-    beam_t0 = plat_ms();
-    beam_on = 1;
+    if (!booted) {
+        booted = 1;
+        beam_t0 = plat_ms();
+        beam_on = 1;
+        splash_until = beam_t0 + SPLASH_HOLD_MS;
+        if (!splash_until)
+            splash_until = 1;
+        return;
+    }
     screen_reset();
 }
 
@@ -303,6 +313,14 @@ void app_frame(void)
         if (loader.receiving)
             draw_loading();
         return;
+    }
+    if (splash_until) {                  /* the boot screen a moment longer, the keys already playing */
+        if ((int32_t)(now - splash_until) < 0) {
+            input();
+            return;
+        }
+        splash_until = 0;
+        screen_reset();
     }
     input();
     if ((dw_synth_voices_on(&synth) || dw.seq_on) && now - last_live >= 33u)   /* live meters, playhead: 30/s */

@@ -73,20 +73,25 @@ press LFO
 expect param 62
 press FX
 expect param 71
-# HOLD keeps a released key sounding
+# HOLD (GLOBAL) keeps a released key sounding
 wait 3000
-press PLAY
+press GLO
+turn SELECT 4
+turn ALGO 1
+press HOME
 key 7 100
 wait 50
 key 7 0
 wait 300
 expect voices 1
-press PLAY
+press GLO
+turn ALGO -1
+press HOME
 wait 4000
 expect voices 0
-# UNISON 1 (GLOBAL's key assign): every voice on one key
+# UNISON 1 (GLOBAL's key assign, the row above HOLD): every voice on one key
 press GLO
-turn SELECT 3
+turn SELECT -1
 turn ALGO 2
 press HOME
 key 0 100

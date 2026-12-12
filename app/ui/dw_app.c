@@ -307,8 +307,14 @@ static void global_change(dw_app_t *a, int delta)
         a->set.velocity = (int8_t)(v < -5 ? -5 : v > 5 ? 5 : v);
         break;
     }
-    default:
+    case GLOBAL_ASSIGN:
         dw_app_set_param(a, P_ASSIGN, a->edit.p[P_ASSIGN] + delta);
+        break;
+    default:                                       /* HOLD: ALGO up on, down off */
+        if ((delta > 0) != a->hold) {
+            a->hold = delta > 0;
+            push(a, CMD_HOLD, a->hold, 0, 0);
+        }
         break;
     }
     a->dirty = 1;
@@ -503,17 +509,7 @@ void dw_app_button(dw_app_t *a, int btn, int down)
             a->page = PAGE_ARP;
         }
         break;
-    case BTN_SEQ:                                  /* as ARP: running with its page; on its page, stopped */
-        if (!a->seq_on) {
-            seq_switch(a, 1);
-            a->page = PAGE_SEQ;
-        } else if (a->page == PAGE_SEQ) {
-            seq_switch(a, 0);
-            a->page = PAGE_MAIN;
-        } else {
-            a->page = PAGE_SEQ;
-        }
-        break;
+    case BTN_SEQ: page_toggle(a, PAGE_SEQ); break;   /* the sequencer's page; PLAY starts and stops it */
     case BTN_REC:
         if (!a->edited && !a->comparing) {
             dw_app_say(a, "COMPARE", "NOT EDITED");
@@ -523,11 +519,7 @@ void dw_app_button(dw_app_t *a, int btn, int down)
             dw_app_say(a, "COMPARE", a->comparing ? "STORED" : "EDITED");
         }
         break;
-    case BTN_PLAY:
-        a->hold = !a->hold;
-        push(a, CMD_HOLD, a->hold, 0, 0);
-        dw_app_say(a, "HOLD", a->hold ? "ON" : "OFF");
-        break;
+    case BTN_PLAY: seq_switch(a, !a->seq_on); break;   /* the sequencer, from any page (HOLD: on GLOBAL) */
     case BTN_OCTDN:
     case BTN_OCTUP: {
         int dir = btn == BTN_OCTUP ? 1 : -1, o = a->set.octave + dir;
@@ -695,9 +687,9 @@ int dw_app_lit_buttons(const dw_app_t *a)
         b |= 1 << BTN_SAVE;
     if (a->comparing)
         b |= 1 << BTN_REC;
-    if (a->seq_on)
+    if (a->page == PAGE_SEQ)
         b |= 1 << BTN_SEQ;
-    if (a->hold)
+    if (a->seq_on)
         b |= 1 << BTN_PLAY;
     if (a->set.octave < 0)
         b |= 1 << BTN_OCTDN;

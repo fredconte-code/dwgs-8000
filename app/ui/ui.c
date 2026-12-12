@@ -6,7 +6,7 @@
  *         response, the two envelopes, the MG, the delay's taps
  * GRID    every parameter by its panel number, as the DW-8000's printed parameter chart
  * ENV     both envelopes large, with their seven settings
- * GLOBAL  master tune, MIDI channel, velocity curve, key assign
+ * GLOBAL  master tune, MIDI channel, velocity curve, key assign, hold
  * ARP     the arpeggiator: mode, range, tempo (or MIDI clock's), division, gate, latch
  * SEQ     the Euclidean sequencer: four tracks as rows of steps with the playhead, and the clock row
  *
@@ -680,12 +680,12 @@ static void page_env(const dw_app_t *a)
 
 static void page_global(const dw_app_t *a)
 {
-    static const char *const NAME[NGLOBAL] = {"MASTER TUNE", "MIDI CHANNEL", "VELOCITY CURVE", "KEY ASSIGN"};
+    static const char *const NAME[NGLOBAL] = {"MASTER TUNE", "MIDI CHANNEL", "VELOCITY CURVE", "KEY ASSIGN", "HOLD"};
     int i;
     char t[24];
     header(a, "GLOBAL");
     for (i = 0; i < NGLOBAL; i++) {
-        int y = 24 + i * 30, sel = i == a->global_sel;
+        int y = 22 + i * 28, sel = i == a->global_sel;
         if (!gfx_band_hits(y, 26))
             continue;
         gfx_rect(4, y, 232, 26, sel ? C_PANEL2 : C_PANEL);
@@ -715,20 +715,23 @@ static void page_global(const dw_app_t *a)
                 int_text(a->set.velocity, t);
             }
             break;
-        default:
+        case GLOBAL_ASSIGN:
             dw_param_text(P_ASSIGN, a->edit.p[P_ASSIGN], t);
+            break;
+        default:
+            dw_strcpy(t, a->hold ? "ON" : "OFF", sizeof t);
             break;
         }
         gfx_text_right(228, y + 7, t, C_ORANGE, 2);
     }
-    if (gfx_band_hits(150, 90)) {
-        gfx_text(10, 152, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
+    if (gfx_band_hits(162, 78)) {
+        gfx_text(10, 166, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
                  C_GREY, 1);
         dw_strcpy(t, "BANKS ", sizeof t);
         int_text(a->factory_banks, t + 6);
         cat(t, a->factory_banks == 1 ? " FACTORY BANK" : " FACTORY BANKS");
-        gfx_text(10, 164, t, C_GREY, 1);
-        gfx_text(10, 176, "TUNE  1 STEP = 3.1 CENTS", C_GREY, 1);
+        gfx_text(10, 178, t, C_GREY, 1);
+        gfx_text(10, 190, "TUNE  1 STEP = 3.1 CENTS", C_GREY, 1);
         if (a->msg_until) {
             gfx_text(10, 206, a->msg[0], C_TEXT, 2);
             gfx_text(10, 224, a->msg[1], C_BLUE, 1);
