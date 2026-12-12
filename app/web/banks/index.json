@@ -29,8 +29,8 @@
  },
  {
   "letter": "E",
-  "title": "FUNK",
-  "theme": "The 1980s' funk, boogie and R&B: rubbery mono basses, squelching envelope filters, clav, tines and organ, punchy horn stabs, talking and whistling leads, and plucks for the rhythm guitar's part.",
+  "title": "TRANCE",
+  "theme": "The trance of the late 1990s and 2000s: huge detuned unison leads in rhythmic echoes, plucked arpeggios and gated chords, rolling offbeat basses, lush breakdown pads and strings, acid lines and build-up risers.",
   "built_in": false,
   "file": "bank-e.json"
  },
@@ -43,8 +43,8 @@
  },
  {
   "letter": "G",
-  "title": "CHIPTUNE",
-  "theme": "The sound chips of the early video games: square and pulse leads with a late vibrato, triangle-like basses, fast plucks for arpeggios, noise drums and the effects of jumps, coins, lasers and power-ups.",
+  "title": "HOUSE",
+  "theme": "House music from the Chicago warehouses and New York garages to deep, French and piano house: organ basses and stabs, minor-seventh chord stabs, piano chords, acid lines, disco strings, diva choirs and sweeps.",
   "built_in": false,
   "file": "bank-g.json"
  },
