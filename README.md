@@ -3,7 +3,10 @@
 An eight-voice DWGS synthesizer for the M-VAVE FM-1, after the Korg DW-8000. Open source (GPL-3.0), by Conte Audio
 Lab.
 
-![DWGS-8000 on the FM-1's screen](docs/card.png)
+<p align="center">
+  <img src="docs/card.png" height="300" alt="DWGS-8000 on the FM-1's screen, playing A11">
+  <img src="docs/editor.png" height="300" alt="DWGS-8000's editor page: every parameter by the panel's numbers, the envelopes, the banks and programs">
+</p>
 
 - **The DW-8000's engine**: two DWGS oscillators a voice at 50 kHz, the OS's 7-stage envelopes tick for tick, its
   pitch maths, MG, unison, portamento and autobend, a model of the NJM2069 filter, and the panel's parameter numbers
