@@ -4,6 +4,10 @@ An eight-voice DWGS synthesizer for the M-VAVE FM-1, after the Korg DW-8000. Ope
 Lab.
 
 <p align="center">
+  <a href="https://youtu.be/E49xPP-Jk4Y"><img src="https://img.youtube.com/vi/E49xPP-Jk4Y/maxresdefault.jpg" width="640" alt="Watch the DWGS-8000 film on YouTube"></a>
+</p>
+
+<p align="center">
   <img src="docs/card.png" height="300" alt="DWGS-8000 on the FM-1's screen, playing A11">
   <img src="docs/editor.png" height="300" alt="DWGS-8000's editor page: every parameter by the panel's numbers, the envelopes, the banks and programs">
 </p>
