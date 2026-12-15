@@ -65,12 +65,12 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 GLO's ABLETON LINK (ALGO up on, down off; SAVE keeps it) turns on the Wi-Fi (fm1-base's own stack: 2.4 GHz, WPA2) and
 joins Link sessions on the network (fm1-base's `link/`). The arpeggiator and the sequencer then run on the session's
 clock: `ui/link_clock.c` turns its timeline into MIDI clocks, 24 a beat, scheduled from the main loop ahead of time and
-taken in the render a block and a half before each one's time (the block is heard a block later, so the notes centre
-on the beat). The first clock lines up with the session's next bar; a session that starts plays the sequencer from its
-start beat, one that stops stops it; a timeline that jumps by more than a beat lines up again. While a session leads,
-MIDI clock in is ignored. The row says OFF, NO NETWORK (none kept), SEARCHING, CONNECTING, FAILED, ON (no peers) or how
-many peers it follows, and the notes under the rows the session's tempo or why the Wi-Fi failed; with peers, ARP's and
-SEQ's tempo say LINK.
+taken in the render a block and a half before each one's time (the block is heard a block later, so the notes centre on
+the beat). The first clock lines up with the session's next bar; a session that starts plays the sequencer from the bar
+line it starts on, where Live starts its clips (pressed mid-bar, the next one), one that stops stops it; a timeline that
+jumps by more than a beat lines up again. While a session leads, MIDI clock in is ignored. The row says OFF, NO NETWORK
+(none kept), SEARCHING, CONNECTING, FAILED, ON (no peers) or how many peers it follows, and the notes under the rows the
+session's tempo or why the Wi-Fi failed; with peers, ARP's and SEQ's tempo say LINK.
 
 The network is joined from the page's Link tab (`web/wifi.mjs`: fm1-base's Wi-Fi frames, `F0 7D 4C 57`, the ones
 `tools/fm1_remote.py wifi` sends), once: fm1-base keeps up to four, the WPA2 key and not the password. The data area

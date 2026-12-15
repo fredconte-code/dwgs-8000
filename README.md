@@ -65,7 +65,8 @@ message is in [app/README.md](app/README.md).
 2. On the FM-1, GLO: ABLETON LINK on (ALGO up; SAVE keeps it). It says SEARCHING, CONNECTING, then ON, or how many
    peers it follows; if it fails, why (a wrong password, the network not found).
 3. Turn Link on in Live, or any Link app on the same network. ARP and SEQ play on the session's beat (their tempo says
-   LINK); with Start Stop Sync on in Live, its transport starts and stops the sequencer.
+   LINK); with Start Stop Sync on in Live, its transport starts the sequencer on the bar line, with its clips, and
+   stops it.
 
 On a Mac, the firewall must let Live take incoming connections, or Live never sees the FM-1. DWGS-8000 times its notes
 for its own output, as Link asks of every app; a computer whose speakers lag more than they report (a MacBook's own,

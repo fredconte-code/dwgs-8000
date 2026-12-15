@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 Conte Audio Lab */
 /* Ableton Link as MIDI clock (ui/link_clock.c) on a session's timeline of its own: the main loop scheduling every
  * 16 ms, the render taking what is due every 256 samples. 24 clocks a beat, on time, the first on a bar line aligning
- * the counts (no start while the session is stopped); a tempo change followed; the session's start on its beat and
- * stop soon after; let go and taken again; a session joined while it plays: aligned and started on its bar line. */
+ * the counts (no start while the session is stopped); a tempo change followed; the session's start on its next bar line
+ * and stop soon after; let go and taken again; a session joined while it plays: aligned and started on its bar line. */
 #include <stdio.h>
 
 #include "link_clock.h"
@@ -82,6 +82,7 @@ static void run(int64_t us)
 int main(void)
 {
     int i, starts = 0, first = -1;
+    int64_t bar;
     int64_t spacing;
     dwl_init(&lc);
     now_us = t_ref = 1234567;          /* (not on a beat) */
@@ -125,22 +126,25 @@ int main(void)
             break;
     CHECK(i == nev, "25000 us apart at 100 BPM (clock %d)", i);
 
-    /* the session starts at a beat ahead: a start on that beat's clock */
+    /* the session starts mid-bar (Live's play pressed between bar lines): a start on the next bar line, where Live
+     * starts its clips, nothing before */
     nev = 0;
-    sess_play_ub = tl_beat_at(now_us) + 2 * DWL_BEAT;
+    sess_play_ub = tl_beat_at(now_us) + DWL_BEAT;
     sess_play_ub -= tl_phase(sess_play_ub, DWL_BEAT);
+    if (tl_phase(sess_play_ub, DWL_QUANTUM) == 0)
+        sess_play_ub += DWL_BEAT;
+    bar = sess_play_ub - tl_phase(sess_play_ub, DWL_QUANTUM) + DWL_QUANTUM;
     sess_playing = 1;
-    run(3000000);
+    run(4000000);
     for (i = 0; i < nev; i++)
         if (ev[i].flags & DWL_START) {
             first = i;
             break;
         }
     CHECK(first >= 0, "a start when the session starts");
-    CHECK(first >= 0 && tl_phase(tl_beat_at(ev[first].due_us) + 1, DWL_BEAT) < 3 &&
-              tl_beat_at(ev[first].due_us) + 2 >= sess_play_ub,
-          "on its beat (%lld, the start at %lld)", first >= 0 ? (long long)tl_beat_at(ev[first].due_us) : -1,
-          (long long)sess_play_ub);
+    CHECK(first >= 0 && tl_beat_at(ev[first].due_us) + 2 >= bar && tl_beat_at(ev[first].due_us) <= bar + 2,
+          "on the next bar line (%lld, the bar %lld, pressed at %lld)",
+          first >= 0 ? (long long)tl_beat_at(ev[first].due_us) : -1, (long long)bar, (long long)sess_play_ub);
 
     /* it stops: a stop on the next clock scheduled (those already in the ring first: DWL_AHEAD_US at most), then
      * clocks go on (tempo kept) */

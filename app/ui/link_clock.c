@@ -49,12 +49,14 @@ void dwl_schedule(dwl_clock_t *lc, const dwl_timeline_t *tl, int follow)
     p = tl->playing();
     if (p != lc->playing) {
         lc->playing = p;
-        if (p) {                                   /* on the beat it took effect at, else the next whole one */
+        if (p) {          /* on the bar line it took effect at, else the next one: where Live starts its clips */
             int64_t at = tl->play_beat(), next = lc->k ? lc->beat_ub + DWL_BEAT : lc->beat_ub;
-            int64_t on = at - tl->phase(at, DWL_BEAT);
+            int64_t on = at - tl->phase(at, DWL_QUANTUM);
             if (on < at)
-                on += DWL_BEAT;
-            lc->start_ub = on > next ? on : next;
+                on += DWL_QUANTUM;
+            while (on < next)
+                on += DWL_QUANTUM;
+            lc->start_ub = on;
         } else {
             lc->stop = 1;
             lc->start_ub = -1;

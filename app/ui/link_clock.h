@@ -6,8 +6,8 @@
  * for the clocks of the next DWL_AHEAD_US and puts them in a ring with their time in plat_ticks24's units. The render
  * takes those that are due (dwl_due). The first clock lands on a bar line (a quantum of four beats) and carries an
  * alignment, so the arpeggiator's and the sequencer's counts line up with the session's bars, and a start when the
- * session plays; the session's start and stop (Live's Start Stop Sync) come as a start on the beat it took effect at
- * (else the next whole one) and a stop on the next clock scheduled.
+ * session plays; the session's start and stop (Live's Start Stop Sync) come as a start on the bar line it took effect
+ * at (else the next one: Live starts its clips on a bar) and a stop on the next clock scheduled.
  *
  * No 64-bit division: the FM-1's runtime has none (a clock's micro-beat is the beat's plus k x 125000 / 3). */
 #pragma once
