@@ -57,7 +57,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | PLAY | Starts and stops the Euclidean sequencer (lit while it runs) |
 | GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too), stereo (on by default: the dry sound in the middle, the delay's echoes spread, the right channel's tap modulated the other way and up to 10 ms later; off: the DW-8000's mono, the same on both sides), restore bank (ALGO chooses A..H, SAVE twice: the programs written to that bank erased, the build's bank back), Ableton Link (below) |
 | MIDI | As the DW-8000's MIDI implementation (service manual): notes (folded into 24..108), pitch bend, CC 1 (OSC MG) and CC 2 (VCF MG) at 5 bits, CC 7 volume, CC 64 hold, CC 65 portamento, aftertouch at 6 bits (poly pressure taken as the highest), bank select (CC 0, 0..7: A..H; kept for the program changes after it) and program change (0..63 in that bank, 64..127 the next: with no bank select, A and B as before; the DW-8000 folds 64..127 onto 0..63) |
-| SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; DWGS-8000's NAME (`F0 7D 44 47 06`, up to 15 characters, upper case: the edit buffer's name, kept by a data load and written with it); and the ROM loader's (`ui/romload.h`, commands 01..05). Out, as the panel changes (`dw_app_tx`), so the page follows it: a parameter change for a value turned, a data dump when several change at once (COMPARE), a bank select and a program change when another program plays; never what the computer itself sent |
+| SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; DWGS-8000's NAME (`F0 7D 44 47 06`, up to 15 characters, upper case: the edit buffer's name, kept by a data load and written with it) and load (`F0 7D 44 47 09`: answered with the longest render since the last ask, per mille of its block, the platform's load in % and the xruns); and the ROM loader's (`ui/romload.h`, commands 01..05). Out, as the panel changes (`dw_app_tx`), so the page follows it: a parameter change for a value turned, a data dump when several change at once (COMPARE), a bank select and a program change when another program plays; never what the computer itself sent |
 | Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`); the boot screen stays 1.5 s longer, the keys already playing |
 
 ## Ableton Link
@@ -78,7 +78,11 @@ has no two sectors left for an object of their own, so the record (336 bytes) is
 (`APP_WIFI_STORE`, `dw_settings_t.wifi`), written into the stored settings when it changes without storing the other
 settings (SAVE does that); settings saved by 1.0.x load with no network kept and LINK off. On an FM-1 against Live at
 120 BPM, the arpeggiator's notes on the USB recording landed within -9..0 ms of Link's sixteenths, as DCO-2's do;
-after a power-off it joined the network kept and the session again on its own.
+after a power-off it joined the network kept and the session again on its own. The render's load (own frame 09,
+`7D 44 47 09`: the longest block since the last ask, the platform's average, the xruns), eight voices: with LINK off,
+43 % at the most held (A11, A25) and 46 % under program changes; on and joined, 44 to 47 %; following Live with the
+arpeggiator and the sequencer on its clock, 44 to 46 %; 14 % idle; no xruns while playing. Turning the Wi-Fi on (at
+power-on, or LINK on) costs one: the radio's start holds the sound for its first second.
 
 ## Layout
 
@@ -153,4 +157,3 @@ the Firmware Hub reads (1.0.0's `FM-1_26683010000` was one too many).
   the clock circuit's CV-to-frequency curve.
 - Calibrate the VCF against the factory recordings.
 - SysEx over the TRS MIDI input: fm1-base hands the app SysEx from USB only.
-- The render's load with Ableton Link on is still to be measured on an FM-1.

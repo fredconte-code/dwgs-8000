@@ -293,6 +293,12 @@ static int settings_load(dw_app_t *a)          /* 1 loaded, 0 the defaults */
 static int settings_save(dw_app_t *a) { return a->store.save ? a->store.save(STORE_SETTINGS, &a->set, sizeof a->set) : -1; }
 /* the Wi-Fi record into the settings as they were saved (the rest unchanged until SAVE stores it); none saved yet, or
  * from before `wifi`: the settings as they are */
+void dw_app_load(dw_app_t *a, uint32_t permille)
+{
+    if (permille > a->load_peak)
+        a->load_peak = permille;
+}
+
 int dw_app_save_wifi(dw_app_t *a)
 {
     static dw_settings_t saved;
@@ -838,6 +844,23 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
         memcpy(a->edit.name, p + 4, n - 4);
         a->dirty = 1;
         return 0;
+    }
+    if (n == 4 && p[0] == 0x7D && p[1] == 0x44 && p[2] == 0x47 && p[3] == 0x09) {   /* our own: the render's load */
+        uint32_t peak = a->load_peak;
+        a->load_peak = 0;
+        peak = peak > 0x3FFFu ? 0x3FFFu : peak;
+        out[0] = 0xF0;
+        out[1] = 0x7D;
+        out[2] = 0x44;
+        out[3] = 0x47;
+        out[4] = 0x09;
+        out[5] = (uint8_t)(peak & 0x7F);
+        out[6] = (uint8_t)(peak >> 7);
+        out[7] = (uint8_t)(a->load_avg > 127u ? 127u : a->load_avg);
+        out[8] = (uint8_t)(a->xruns & 0x7F);
+        out[9] = (uint8_t)(a->xruns >> 7 & 0x7F);
+        out[10] = 0xF7;
+        return 11;
     }
     if (n < 2 || p[0] != 0x42)
         return -1;

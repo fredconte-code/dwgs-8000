@@ -106,6 +106,10 @@ typedef struct {
     arp_t arp;
     seq_t seq;
     chord_t chord;
+    /* the render's load, for the computer (own frame 09): the longest block since it last asked (per mille of the
+     * block's time, dw_app_load from the render), the platform's smoothed load (%) and its xruns (app.c's main loop) */
+    volatile uint32_t load_peak;
+    uint32_t load_avg, xruns;
     /* Ableton Link, from app.c's main loop (DW_LINK_*), its peers and the session's tempo (BPM x 10) */
     int link_state, link_peers, link_bpm10;
     char link_why[24];         /* DW_LINK_FAILED: the Wi-Fi's reason ("wrong password?") */
@@ -133,12 +137,16 @@ void dw_app_midi_audio(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);
 /* the audio thread: the arpeggiator's and the sequencer's clocks counted from here (a bar line of an external clock,
  * Link's when it takes over), without starting or stopping anything */
 void dw_app_clock_align(dw_app_t *a);
+/* a render that took permille of its block's time (the render's thread): the longest is kept for own frame 09 */
+void dw_app_load(dw_app_t *a, uint32_t permille);
 int dw_app_save_wifi(dw_app_t *a);             /* the main loop: set.wifi into the settings stored (0 ok) */
 #define DW_SYSEX_DUMP 57u      /* F0 42 3n 03 40, 51 bytes, F7 */
-/* a DW-8000 SysEx frame (p: the bytes between F0 and F7), or our own NAME (7D 44 47 06, then 1..15 characters,
- * ASCII 32..95: the edit buffer's program name, for a WRITE REQUEST after it; the page installs a bank so). Returns the
- * reply's length written to out (F0 .. F7, at most DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is not the
- * DW-8000's (nor ours) or not on its channel */
+/* a DW-8000 SysEx frame (p: the bytes between F0 and F7), or our own: NAME (7D 44 47 06, then 1..15 characters,
+ * ASCII 32..95: the edit buffer's program name, for a WRITE REQUEST after it; the page installs a bank so), or 09 the
+ * render's load asked for (answered 7D 44 47 09, the longest block since the last ask in per mille of its time and the
+ * xruns, 14 bits each low seven first, between them the platform's smoothed load in %; the longest starts again).
+ * Returns the reply's length written to out (F0 .. F7, at most DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is
+ * not the DW-8000's (nor ours) or not on its channel */
 int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
 /* the panel's changes for the computer (the editor page follows them), from the main loop while it reads: the next
  * message due into out (at most DW_SYSEX_DUMP bytes), its length, 0 none. A PARAMETER CHANGE (F0 42 3n 03 41 offset

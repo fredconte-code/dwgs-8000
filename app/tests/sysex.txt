@@ -50,3 +50,11 @@ sysex 42300410
 expect reply_len -1
 sysex 43300310
 expect reply_len -1
+# our own 09: the render's load (the host renders nothing timed: 0), the platform's and the xruns, 11 bytes
+sysex 7D444709
+expect reply_len 11
+expect reply_4 9
+expect reply_10 247
+# with more bytes, not ours
+sysex 7D44470900
+expect reply_len -1

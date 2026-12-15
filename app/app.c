@@ -174,13 +174,14 @@ static void midi_in(void)                /* audio interrupt */
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t i;
+    uint32_t i, t0;
     float gain = (float)master_q12 * (FULL_SCALE / 4096.0f);
     if (no_rom || n > APP_BLOCK) {
         for (i = 0; i < 2 * n; i++)
             lr[i] = 0;
         return;
     }
+    t0 = plat_ticks24();
     link_in();
     midi_in();
     dw_app_audio(&dw, render_buf, render_right, n);
@@ -188,6 +189,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lr[2 * i] = (int32_t)(render_buf[i] * gain);
         lr[2 * i + 1] = (int32_t)(render_right[i] * gain);
     }
+    /* its time against the block's (n frames at 44.1 kHz), in per mille: us * 44100 / (n * 1000) */
+    if (n)
+        dw_app_load(&dw, (plat_ticks24() - t0) / PLAT_TICKS_PER_US * 441u / (n * 10u));
 }
 
 void app_overload(void) { dw_synth_shed(&synth); }
@@ -360,6 +364,8 @@ static void input(void)
     }
     keys_held = keys;
     btn_held = btn;
+    dw.load_avg = plat_cpu_pct();
+    dw.xruns = plat_xruns();
     dw_app_time(&dw, plat_ms());
     link_frame();
     tell_computer();
