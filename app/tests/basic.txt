@@ -73,6 +73,11 @@ press LFO
 expect param 62
 press FX
 expect param 71
+# HOME: the start screen again, CUTOFF's section, from FX's or LFO's
+press HOME
+expect page 0
+expect param 31
+shot home.png 2
 # HOLD (GLOBAL) keeps a released key sounding
 wait 3000
 press GLO

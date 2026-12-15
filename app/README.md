@@ -46,7 +46,7 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | SELECT | Parameter, by the DW-8000's numbers (11..83) |
 | ALGO | The selected parameter's value |
 | K1 K2 K3 K4 | Cutoff, resonance, VCF EG intensity, delay level |
-| HOME | The main page: PROGRAM / PARAMETER / VALUE readouts and a live view of the parameter's group |
+| HOME | The start screen from anywhere: the main page with CUTOFF selected, its PROGRAM / PARAMETER / VALUE readouts and a live view of the parameter's group |
 | EDIT | The parameter grid, as the DW-8000's printed chart. Held half a second: COMPARE, the stored program against the edit (EDIT blinks while it plays the stored one) |
 | ENV | Both envelopes; ENV again switches between the VCF and the VCA envelope |
 | LFO, FX | Step through the MG and the delay parameters |

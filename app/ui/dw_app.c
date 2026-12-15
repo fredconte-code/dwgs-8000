@@ -14,6 +14,7 @@
 #define EDIT_COMPARE_MS 500u           /* EDIT held this long: COMPARE */
 #define SAY_MS 1400u
 #define TX_DUMP_AT 4                   /* this many values changed at once: a dump, not parameter changes */
+#define HOME_PARAM P_CUTOFF            /* the start screen's: the VCF's group */
 
 static const int KNOB_PARAM[4] = {P_CUTOFF, P_RESO, P_EG_INT, P_DL_LEVEL};
 
@@ -688,7 +689,10 @@ void dw_app_button(dw_app_t *a, int btn, int down)
     if (!down)
         return;
     switch (btn) {
-    case BTN_HOME: a->page = PAGE_MAIN; break;
+    case BTN_HOME:                                 /* the start screen: LFO and FX leave their group on MAIN */
+        a->page = PAGE_MAIN;
+        dw_app_select_param(a, HOME_PARAM);
+        break;
     case BTN_GLO: page_toggle(a, PAGE_GLOBAL); break;
     case BTN_ENV:
         if (a->page == PAGE_ENV)                   /* again: the other envelope */
@@ -1038,7 +1042,7 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store, uint32
         if (loaded)                                /* (none saved yet: A11 anyway, nothing to write) */
             settings_save(a);
     }
-    a->param = P_CUTOFF;
+    a->param = HOME_PARAM;
     push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
     dw_app_load_program(a, a->set.bank, a->set.prog);
     told_all(a);
