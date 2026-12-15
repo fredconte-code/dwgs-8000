@@ -114,3 +114,29 @@ turn ALGO 1
 wait 20
 expect mono 0
 press HOME
+# GLOBAL's ABLETON LINK: off by default, on with ALGO up, kept by SAVE; its row says the state, the notes under the
+# rows what to do; ARP's tempo says LINK while a session leads
+press GLO
+expect link 0
+turn SELECT 9
+turn ALGO 1
+expect link 1
+link 1 0
+shot global-link-nonet.png
+link 4 0
+shot global-link-failed.png
+link 6 2
+shot global-link-follow.png
+press SAVE
+reboot
+expect link 1
+press ARP
+link 6 2
+shot arp-link.png
+link 0 0
+press GLO
+turn SELECT 9
+turn ALGO -1
+expect link 0
+press SAVE
+press HOME

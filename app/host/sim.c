@@ -11,6 +11,7 @@
  *   hold BTN MS           a button held MS milliseconds
  *   down BTN | up BTN     a button pressed, and let go (between them, other commands)
  *   midi S D1 D2          a MIDI message (hex bytes)
+ *   link STATE PEERS      Ableton Link as app.c would find it (DW_LINK_*: its state, peers; 120 BPM)
  *   shot FILE.png [SCALE] the screen
  *   splash FILE.png [SCALE]  the boot screen
  *   wav FILE.wav          start recording the output; wavstop ends it
@@ -26,7 +27,7 @@
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
  *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, chord_on,
  *                         chord_key (0 C .. 11 B), chord_type (the audio thread's), mono (STEREO off, as the audio
- *                         thread has it), bank_own (the programs of the bank, as loaded, that are its own
+ *                         thread has it), link (GLOBAL's ABLETON LINK), bank_own (the programs of the bank, as loaded, that are its own
  *                         bank's, dw_presets.c),
  *                         tx_params, tx_dumps, tx_programs (what dw_app_tx told the computer, counted since the start),
  *                         tx_param, tx_value (the last parameter change's offset and value), tx_program (the last
@@ -259,6 +260,8 @@ static int expect(const char *what, int want, int line)
         got = app.chord.cfg.key;
     else if (!strcmp(what, "chord_type"))
         got = app.chord.cfg.type;
+    else if (!strcmp(what, "link"))
+        got = app.set.link;
     else if (!strcmp(what, "mono"))
         got = app.mono_audio;
     else if (!strcmp(what, "bank_own")) {
@@ -406,6 +409,12 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(cmd, "midi")) {
             dw_app_midi(&app, (uint8_t)strtol(a, 0, 16), (uint8_t)strtol(b, 0, 16), (uint8_t)strtol(c, 0, 16));
+        } else if (!strcmp(cmd, "link")) {       /* link STATE PEERS: Link as app.c would find it (DW_LINK_*) */
+            app.link_state = atoi(a);
+            app.link_peers = atoi(b);
+            app.link_bpm10 = 1200;
+            snprintf(app.link_why, sizeof app.link_why, "wrong password?");
+            app.dirty = 1;
         } else if (!strcmp(cmd, "sysex")) {      /* the bytes between F0 and F7, as one hex string */
             uint8_t frame[64];
             uint32_t k = 0;

@@ -9,12 +9,15 @@ title = "DWGS-8000"             # the name hubs show (else usb_manufacturer)
 # the engine and the screens: separate units, the engine at -O2 (the audio path), the screens and data at -Os
 o2 = ["engine/dw_core.c", "engine/dw_synth.c", "engine/dw_params.c", "engine/dw_data_select.c", "engine/dw_waves.c",
       "engine/dw_tables.c", "engine/dw_presets.c", "ui/gfx.c", "ui/arp.c", "ui/seq.c", "ui/chord.c",
-      "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]
-os = ["engine/dw_params.c", "engine/dw_data_select.c", "engine/dw_waves.c", "engine/dw_tables.c", "engine/dw_presets.c", "ui/gfx.c", "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c"]
+      "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c", "ui/link_clock.c"]
+os = ["engine/dw_params.c", "engine/dw_data_select.c", "engine/dw_waves.c", "engine/dw_tables.c", "engine/dw_presets.c", "ui/gfx.c", "ui/ui.c", "ui/dw_app.c", "ui/splash.c", "ui/beam.c", "ui/romload.c", "ui/link_clock.c"]
 include = ["engine", "ui", "build/gen"]
 words = "words.tsv"
 ble = true                       # Bluetooth MIDI in and out
 ble_stack = "own"                # fm1-base's own stack: no JieLi Bluetooth library, no whole AC79 SDK checkout
+wifi = true                      # Wi-Fi on fm1-base's own stack, beside Bluetooth: for Ableton Link (GLOBAL's LINK)
+wifi_stack = "own"
+link = true                      # Ableton Link (fm1-base link/, GPL-3.0-only, as this firmware is)
 cpu2 = true                      # the second core renders the odd voices
 cpu2_fallback = true             # a unit whose second core misreads: one core (voices shed under load), not restarts
 # the site and firmware.json (a release refuses until these are set)

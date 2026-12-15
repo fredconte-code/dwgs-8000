@@ -6,7 +6,7 @@
  *         response, the two envelopes, the MG, the delay's taps
  * GRID    every parameter by its panel number, as the DW-8000's printed parameter chart
  * ENV     both envelopes large, with their seven settings
- * GLOBAL  master tune, MIDI channel, velocity curve, key assign, hold
+ * GLOBAL  master tune, MIDI channel, velocity curve, key assign, hold, stereo, restore bank, Ableton Link
  * ARP     the arpeggiator: mode, range, tempo (or MIDI clock's), division, gate, latch
  * SEQ     the Euclidean sequencer: four tracks as rows of steps with the playhead, and the clock row
  *
@@ -679,21 +679,71 @@ static void page_env(const dw_app_t *a)
     }
 }
 
+#define GLOBAL_Y 20                            /* GLOBAL's rows: eight of 20 px under the header, then the notes */
+#define GLOBAL_ROW 20
+#define GLOBAL_INFO_Y (GLOBAL_Y + NGLOBAL * GLOBAL_ROW)
+typedef char global_rows_fit[(GLOBAL_INFO_Y <= 182) ? 1 : -1];
+
+static void link_value(const dw_app_t *a, char *t)   /* GLOBAL's ABLETON LINK row */
+{
+    if (!a->set.link)
+        dw_strcpy(t, "OFF", 24);
+    else if (a->link_state == DW_LINK_NO_NET)
+        dw_strcpy(t, "NO NETWORK", 24);
+    else if (a->link_state == DW_LINK_SEARCHING)
+        dw_strcpy(t, "SEARCHING", 24);
+    else if (a->link_state == DW_LINK_CONNECTING)
+        dw_strcpy(t, "CONNECTING", 24);
+    else if (a->link_state == DW_LINK_FAILED)
+        dw_strcpy(t, "FAILED", 24);
+    else if (a->link_state == DW_LINK_FOLLOW) {
+        int_text(a->link_peers, t);
+        cat(t, a->link_peers == 1 ? " PEER" : " PEERS");
+    } else
+        dw_strcpy(t, "ON", 24);
+}
+
+static void link_info(const dw_app_t *a)       /* under GLOBAL's rows while ABLETON LINK is selected */
+{
+    char t[48];
+    if (!a->set.link) {
+        dw_strcpy(t, "ALGO UP: WI-FI AND LINK ON", sizeof t);
+    } else if (a->link_state == DW_LINK_FOLLOW) {
+        dw_strcpy(t, "TEMPO ", sizeof t);
+        cat_int(t, a->link_bpm10 / 10);
+        cat(t, ".");
+        cat_int(t, a->link_bpm10 % 10);
+        cat(t, " BPM, THE SESSION'S");
+    } else if (a->link_state == DW_LINK_FAILED) {
+        dw_strcpy(t, "WI-FI: ", sizeof t);
+        cat(t, a->link_why);
+    } else {
+        dw_strcpy(t, a->link_state == DW_LINK_NO_NET       ? "NO NETWORK KEPT: JOIN ONE ON THE PAGE"
+                     : a->link_state == DW_LINK_SEARCHING  ? "LOOKING FOR THE NETWORKS KEPT"
+                     : a->link_state == DW_LINK_CONNECTING ? "JOINING THE NETWORK"
+                                                           : "NO PEERS YET: TURN LINK ON IN LIVE",
+                  sizeof t);
+    }
+    gfx_text(10, 184, t, a->link_state == DW_LINK_FAILED && a->set.link ? C_ORANGE : C_TEXT, 1);
+    gfx_text(10, 194, "2.4 GHZ WPA2: THE PAGE'S LINK TAB", C_GREY, 1);
+    gfx_text(10, 204, "ARP AND SEQ ON THE SESSION'S BEAT", C_GREY, 1);
+}
+
 static void page_global(const dw_app_t *a)
 {
     static const char *const NAME[NGLOBAL] = {"MASTER TUNE", "MIDI CHANNEL", "VELOCITY CURVE", "KEY ASSIGN", "HOLD",
-                                                  "STEREO", "RESTORE BANK"};
+                                              "STEREO", "RESTORE BANK", "ABLETON LINK"};
     int i;
     char t[24];
     header(a, "GLOBAL");
     for (i = 0; i < NGLOBAL; i++) {
-        int y = 20 + i * 21, sel = i == a->global_sel;
-        if (!gfx_band_hits(y, 19))
+        int y = GLOBAL_Y + i * GLOBAL_ROW, sel = i == a->global_sel;
+        if (!gfx_band_hits(y, GLOBAL_ROW - 2))
             continue;
-        gfx_rect(4, y, 232, 19, sel ? C_PANEL2 : C_PANEL);
+        gfx_rect(4, y, 232, GLOBAL_ROW - 2, sel ? C_PANEL2 : C_PANEL);
         if (sel)
-            gfx_rect(4, y, 3, 19, C_BLUE);
-        gfx_text(14, y + 6, NAME[i], sel ? C_TEXT : C_GREY, 1);
+            gfx_rect(4, y, 3, GLOBAL_ROW - 2, C_BLUE);
+        gfx_text(14, y + 5, NAME[i], sel ? C_TEXT : C_GREY, 1);
         switch (i) {
         case GLOBAL_TUNE:
             if (a->set.tune > 0) {
@@ -726,31 +776,39 @@ static void page_global(const dw_app_t *a)
         case GLOBAL_STEREO:
             dw_strcpy(t, a->set.mono ? "OFF" : "ON", sizeof t);
             break;
+        case GLOBAL_LINK:
+            link_value(a, t);
+            break;
         default:
             t[0] = (char)('A' + a->restore_bank);
             t[1] = 0;
             break;
         }
-        gfx_text_right(228, y + 3, t, C_ORANGE, 2);
+        gfx_text_right(228, y + 2, t, C_ORANGE, 2);
     }
-    if (gfx_band_hits(162, 78)) {
-        gfx_text(10, 166, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
-                 C_GREY, 1);
-        if (a->factory_banks) {
-            dw_strcpy(t, "BANKS ", sizeof t);
-            int_text(a->factory_banks, t + 6);
-            cat(t, a->factory_banks == 1 ? " FACTORY BANK" : " FACTORY BANKS");
+    if (gfx_band_hits(GLOBAL_INFO_Y, 240 - GLOBAL_INFO_Y)) {
+        if (a->global_sel == GLOBAL_LINK) {
+            link_info(a);
         } else {
-            dw_strcpy(t, "BANKS A..H  OWN PRESETS", sizeof t);
+            gfx_text(10, 184, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
+                     C_GREY, 1);
+            if (a->factory_banks) {
+                dw_strcpy(t, "BANKS ", sizeof t);
+                int_text(a->factory_banks, t + 6);
+                cat(t, a->factory_banks == 1 ? " FACTORY BANK" : " FACTORY BANKS");
+            } else {
+                dw_strcpy(t, "BANKS A..H  OWN PRESETS", sizeof t);
+            }
+            gfx_text(10, 194, t, C_GREY, 1);
+            if (!a->msg_until)
+                gfx_text(10, 204, "TUNE  1 STEP = 3.1 CENTS", C_GREY, 1);
         }
-        gfx_text(10, 178, t, C_GREY, 1);
-        gfx_text(10, 190, "TUNE  1 STEP = 3.1 CENTS", C_GREY, 1);
         if (a->msg_until) {
-            gfx_text(10, 206, a->msg[0], C_TEXT, 2);
-            gfx_text(10, 224, a->msg[1], C_BLUE, 1);
+            gfx_text(10, 208, a->msg[0], C_TEXT, 2);
+            gfx_text(10, 226, a->msg[1], C_BLUE, 1);
         } else {
-            gfx_text(10, 210, "SELECT: ITEM   ALGO: VALUE", C_DIM, 1);
-            gfx_text(10, 224, "SAVE: STORE SETTINGS", C_DIM, 1);
+            gfx_text(10, 216, "SELECT: ITEM   ALGO: VALUE", C_DIM, 1);
+            gfx_text(10, 228, "SAVE: STORE SETTINGS", C_DIM, 1);
         }
     }
 }
@@ -767,7 +825,9 @@ static void arp_value(const dw_app_t *a, int field, char *t)
         cat(t, c->range == 1 ? " OCTAVE" : " OCTAVES");
         break;
     case ARPF_TEMPO:
-        if (a->seq.ext) {                      /* (the sequencer tracks MIDI clock, running or not) */
+        if (a->link_state == DW_LINK_FOLLOW) {   /* (Link's clock, the session's tempo) */
+            dw_strcpy(t, "LINK", 24);
+        } else if (a->seq.ext) {               /* (the sequencer tracks MIDI clock, running or not) */
             dw_strcpy(t, "MIDI CLOCK", 24);
         } else {
             int_text(c->bpm, t);
@@ -900,7 +960,9 @@ static void page_seq(const dw_app_t *a)
         gfx_rect(4, 196, 232, 20, sel ? C_PANEL2 : C_PANEL);
         if (sel)
             gfx_rect(4, 196, 3, 20, C_BLUE);
-        if (a->seq.ext) {
+        if (a->link_state == DW_LINK_FOLLOW) {
+            dw_strcpy(t, "LINK", sizeof t);
+        } else if (a->seq.ext) {
             dw_strcpy(t, "MIDI CLK", sizeof t);
         } else {
             int_text(a->set.arp.bpm, t);

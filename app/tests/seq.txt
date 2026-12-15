@@ -72,3 +72,15 @@ key 7 0
 press ARP
 press PLAY
 expect seq_on 0
+# an external transport (MIDI start / stop, as Link's): start plays the sequencer on the clock that comes, stop stops it
+midi FA 00 00
+wait 50
+expect seq_on 1
+midi F8 00 00
+wait 20
+midi F8 00 00
+wait 20
+expect seq_steps 1
+midi FC 00 00
+wait 50
+expect seq_on 0

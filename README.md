@@ -21,8 +21,11 @@ Lab.
   F DARKWAVE, G HOUSE and H STUDIO.
 - **Made to play**: an arpeggiator, a four-track Euclidean sequencer, chord mode (one key, a whole chord in the key
   you set), a stereo delay, velocity and aftertouch, MIDI over USB and Bluetooth.
+- **Ableton Link over Wi-Fi**: the arpeggiator and the sequencer on the session's tempo and beat, started and stopped
+  with it, next to Live or any Link app on the same network.
 - **A page for it**, <https://fredconte-code.github.io/dwgs-8000/>: an editor that follows the panel as you play,
-  the banks to install, presets (`.syx` and DW-8000 tape dumps) in and out, and the ROM loader.
+  the banks to install, presets (`.syx` and DW-8000 tape dumps) in and out, the ROM loader and the Wi-Fi network
+  for Link.
 
 ## Install
 
@@ -49,11 +52,24 @@ Installing another firmware erases the loaded ROMs and the programs you wrote: b
 | SAVE | WRITE: twice within 3 s |
 | ARP / SEQ / PLAY | The arpeggiator; the sequencer's page; start and stop the sequencer |
 | REC | Chord mode; held, a key sets the key |
-| GLO | Tune, MIDI channel, velocity curve, key assign, hold, stereo, restore bank |
+| GLO | Tune, MIDI channel, velocity curve, key assign, hold, stereo, restore bank, Ableton Link |
 
 MIDI follows the DW-8000's implementation (notes, bend, mod wheels, volume, hold, portamento, aftertouch, bank select
 and program change, its SysEx) and the arpeggiator and sequencer follow MIDI clock. Every control, parameter and
 message is in [app/README.md](app/README.md).
+
+## Ableton Link
+
+1. On the page's Link tab, with the FM-1 on USB, pick your network and type its password, once. The FM-1 joins 2.4 GHz
+   WPA2 networks (not 5 GHz, open or WPA3-only ones) and keeps up to four.
+2. On the FM-1, GLO: ABLETON LINK on (ALGO up; SAVE keeps it). It says SEARCHING, CONNECTING, then ON, or how many
+   peers it follows; if it fails, why (a wrong password, the network not found).
+3. Turn Link on in Live, or any Link app on the same network. ARP and SEQ play on the session's beat (their tempo says
+   LINK); with Start Stop Sync on in Live, its transport starts and stops the sequencer.
+
+On a Mac, the firewall must let Live take incoming connections, or Live never sees the FM-1. DWGS-8000 times its notes
+for its own output, as Link asks of every app; a computer whose speakers lag more than they report (a MacBook's own,
+by about 10 ms) sounds a little late against it.
 
 ## Build
 

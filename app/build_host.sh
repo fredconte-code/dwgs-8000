@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copyright (c) 2026 Conte Audio Lab
-# Build the host tools into build/: the simulator (sim), the renderer (render) and the engine tests (test_engine).
+# Build the host tools into build/: the simulator (sim), the renderer (render), the engine tests (test_engine) and the
+# panel's tests (beam, arp, seq, chord, Link's clock).
 # With DW8000_DATA set to a folder of the developer's own files (README.md), the user's ROMs and factory banks are built
 # in (tools/gen_data.py -> build/gen/dw_data_gen.c, never committed); without it, DWGS-8000's own ROM and no factory bank.
 set -e
@@ -25,4 +26,6 @@ $CC $FLAGS -o build/test_beam tests/test_beam.c ui/beam.c
 $CC $FLAGS -o build/test_arp tests/test_arp.c ui/arp.c
 $CC $FLAGS -o build/test_seq tests/test_seq.c ui/seq.c ui/arp.c
 $CC $FLAGS -o build/test_chord tests/test_chord.c ui/chord.c
-echo "built: build/sim build/render build/test_engine build/test_beam build/test_arp build/test_seq build/test_chord ($DATA)"
+$CC $FLAGS -o build/test_link tests/test_link.c ui/link_clock.c
+echo "built: build/sim build/render build/test_engine build/test_beam build/test_arp build/test_seq build/test_chord" \
+     "build/test_link ($DATA)"

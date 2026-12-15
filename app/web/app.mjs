@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Conte Audio Lab
 // DWGS-8000's page: the editor (the DW-8000's SysEx: data dumps, parameter changes, write requests), the ROM loader
-// (romsysex.mjs) and the presets, over Web MIDI to the FM-1.
+// (romsysex.mjs), the presets and the Wi-Fi network for Ableton Link (wifi.mjs), over Web MIDI to the FM-1.
 import * as R from "./romsysex.mjs";
+import * as W from "./wifi.mjs";
 import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, isVoiceMessage, programNumber,
   paramChangeIn, programChangeIn, bankSelectIn, selectProgram, nameFrame, BANKS } from "./params.mjs";
 import { decodeTape, wavSamples } from "./tape.mjs";
@@ -683,12 +684,126 @@ async function installKit() {
   }
 }
 
+/* ---------------------------------------------------------------- Wi-Fi, for Ableton Link --- */
+// one request: the answer's lines, or null if it never ended
+function wifiAsk(bytes, ms = 3000) {
+  const lines = [];
+  const answer = expect((b) => {
+    const a = W.answerIn(b);
+    if (!a) return null;
+    if (a.end) return lines;
+    lines.push(a.line);
+    return null;
+  }, ms);
+  send(bytes);
+  return answer;
+}
+
+async function wifiStatus() {
+  const lines = await wifiAsk(W.frame(W.OP.status));
+  const s = lines ? W.statusIn(lines[0] ?? "") : null;
+  status("wifi-state", W.describe(s), s?.state === "connected" ? "ok" : s?.state === "failed" ? "bad" : "");
+  return s;
+}
+
+async function wifiKept() {
+  const lines = (await wifiAsk(W.frame(W.OP.saved))) ?? [];
+  const list = $("wifi-kept");
+  if (!lines.length) {
+    list.replaceChildren(Object.assign(document.createElement("li"), { className: "fine", textContent: "None yet" }));
+    return;
+  }
+  list.replaceChildren(...lines.map((ssid, i) => {
+    const li = document.createElement("li");
+    const name = Object.assign(document.createElement("span"), { textContent: ssid });
+    const forget = Object.assign(document.createElement("button"), { className: "key wide", textContent: "Forget" });
+    forget.onclick = async () => {
+      if (!confirm(`Forget ${ssid}? The FM-1 no longer joins it until you join it here again.`)) return;
+      await wifiAsk(W.forgetFrame(i));
+      await wifiKept();
+    };
+    li.append(name, forget);
+    return li;
+  }));
+}
+
+async function wifiRefresh() {
+  if (!(await wifiLink("wifi-status"))) return;
+  await wifiStatus();
+  await wifiKept();
+}
+
+// the Wi-Fi left as GLOBAL's ABLETON LINK had it: off again after a scan or a join the page turned it on for
+async function withWifiOn(work) {
+  const wasOff = (await wifiStatus())?.state === "off";
+  if (wasOff) await wifiAsk(W.frame(W.OP.on));
+  try {
+    return await work(wasOff);
+  } finally {
+    if (wasOff) await wifiAsk(W.frame(W.OP.off));
+  }
+}
+
+async function wifiScan() {
+  if (!(await wifiLink("wifi-status"))) return;
+  $("wifi-scan").disabled = true;
+  status("wifi-status", "Looking for networks…");
+  try {
+    const found = await withWifiOn(async () => {
+      await wifiAsk(W.frame(W.OP.scan));
+      for (let tries = 0; tries < 4; tries++) {
+        await sleep(2500);
+        const nets = ((await wifiAsk(W.frame(W.OP.found))) ?? []).map(W.foundIn).filter(Boolean);
+        if (nets.length) return nets;
+      }
+      return [];
+    });
+    const seen = new Set();
+    const nets = found.filter((n) => !seen.has(n.ssid) && seen.add(n.ssid));
+    $("wifi-found").replaceChildren(new Option(nets.length ? "Pick a network" : "None found", ""),
+      ...nets.map((n) => new Option(`${n.ssid} · ${n.rssi} dBm${n.secured ? "" : " · open: not joined"}`, n.ssid)));
+    status("wifi-status", nets.length ? `${nets.length} found` : "None found: is the router's 2.4 GHz band on?", nets.length ? "" : "bad");
+  } finally {
+    $("wifi-scan").disabled = false;
+  }
+}
+
+async function wifiJoin() {
+  const ssid = $("wifi-ssid").value;
+  if (!ssid) { status("wifi-status", "Type or pick the network's name", "bad"); return; }
+  if (!(await wifiLink("wifi-status"))) return;
+  const password = $("wifi-pass").value;
+  $("wifi-join").disabled = true;
+  status("wifi-status", `Joining ${ssid}…`);
+  try {
+    let hint = "";
+    const s = await withWifiOn(async (wasOff) => {
+      if (wasOff) hint = " GLOBAL: ABLETON LINK on to play with Link.";
+      await wifiAsk(W.joinFrame(ssid, password === "" ? null : password));   // none: a kept one's
+      $("wifi-pass").value = "";
+      for (let t = 0; t < 30; t++) {
+        await sleep(1000);
+        const now = await wifiStatus();
+        if (now?.state === "connected" || now?.state === "failed") return now;
+      }
+      return null;
+    });
+    if (s?.state === "connected") status("wifi-status", `Joined and kept: ${ssid}.${hint}`, "ok");
+    else status("wifi-status", s ? `Not joined: ${s.why || "no answer from the network"}` : "No answer in 30 s: try again", "bad");
+    await wifiStatus();
+    await wifiKept();
+  } finally {
+    $("wifi-join").disabled = false;
+  }
+}
+
 /* ---------------------------------------------------------------- wiring --- */
-// the tabs; the address's #roms, #presets, #banks or #install opens that one
+// the tabs; the address's #roms, #presets, #banks, #link or #install opens that one
 function tabs() {
   const show = (name) => {
     for (const o of document.querySelectorAll("[data-tab]")) o.setAttribute("aria-selected", String(o.dataset.tab === name));
     for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== `tab-${name}`;
+    if (name === "link" && midi.output) wifiRefresh();
   };
   for (const t of document.querySelectorAll("[data-tab]")) {
     t.addEventListener("click", () => { show(t.dataset.tab); history.replaceState(null, "", `#${t.dataset.tab}`); });
@@ -722,6 +837,10 @@ function wire() {
   $("syx-send").onclick = sendPresets;
   $("bak-go").onclick = backup;
   $("kit-go").onclick = installKit;
+  $("wifi-refresh").onclick = wifiRefresh;
+  $("wifi-scan").onclick = wifiScan;
+  $("wifi-join").onclick = wifiJoin;
+  $("wifi-found").onchange = (e) => { if (e.target.value) $("wifi-ssid").value = e.target.value; $("wifi-pass").focus(); };
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, select")) return;
     if (e.key === "ArrowUp") { e.preventDefault(); setValue(state.sel, state.values[state.sel] + 1); }

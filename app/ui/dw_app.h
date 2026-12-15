@@ -18,7 +18,15 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 #define KEY_BASE_NOTE 53
 
 enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, PAGE_CHORD, NPAGE };
-enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, GLOBAL_STEREO, GLOBAL_RESTORE, NGLOBAL };
+enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, GLOBAL_STEREO, GLOBAL_RESTORE,
+       GLOBAL_LINK, NGLOBAL };   /* (LINK after RESTORE: the numbers before it kept) */
+/* Ableton Link as app.c finds it (dw_app_t link_state): off; on with no Wi-Fi network kept (one is given over USB or
+ * the page); looking for the networks kept; joining one (or asking for its address); the last join failed (link_why
+ * says why); joined and alone in its session; following a session with peers (the arpeggiator and the sequencer on
+ * its clock) */
+enum { DW_LINK_OFF, DW_LINK_NO_NET, DW_LINK_SEARCHING, DW_LINK_CONNECTING, DW_LINK_FAILED, DW_LINK_ALONE,
+       DW_LINK_FOLLOW };
+#define DW_WIFI_STORE 336      /* the Wi-Fi networks kept, fm1-base's record (PLAT_WIFI_STORE_SIZE: app.c checks) */
 enum { ARPF_MODE, ARPF_RANGE, ARPF_TEMPO, ARPF_DIV, ARPF_GATE, ARPF_LATCH, NARPF };   /* the ARP page's rows */
 /* the SEQ page: a row a track, then the clock row; a track's fields (K1..K4), the clock row's (K1..K3) */
 enum { SEQF_STEPS, SEQF_PULSES, SEQF_ROTATE, SEQF_NOTE, NSEQF };
@@ -49,8 +57,10 @@ typedef struct {
     uint8_t mono;              /* 1: GLOBAL's STEREO off (0, the default: the delay's echoes spread) */
     chord_cfg_t chord;         /* chord mode's key, scale, chord and voicing (it starts off); in what was padding,
                                 * zero (C major triads) in settings saved before it */
-    uint8_t rsv[1];
+    uint8_t link;              /* 1: GLOBAL's ABLETON LINK on (Wi-Fi and Link); zero in settings saved before it */
     uint32_t build;            /* the firmware build that saved them: a new one (an install) starts on A11 */
+    uint32_t wifi[DW_WIFI_STORE / 4];   /* the Wi-Fi networks kept (fm1-base's record, APP_WIFI_STORE: the data area
+                                         * has no room for an object of its own); zeros in settings saved before it */
 } dw_settings_t;
 
 enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
@@ -96,6 +106,14 @@ typedef struct {
     arp_t arp;
     seq_t seq;
     chord_t chord;
+    /* Ableton Link, from app.c's main loop (DW_LINK_*), its peers and the session's tempo (BPM x 10) */
+    int link_state, link_peers, link_bpm10;
+    char link_why[24];         /* DW_LINK_FAILED: the Wi-Fi's reason ("wrong password?") */
+    /* the sequencer started or stopped by an external transport (MIDI start / stop, Link's): the audio thread counts
+     * each and says which, the main loop's view (seq_on) follows it */
+    volatile int transport_on;
+    volatile uint32_t transport_n;
+    uint32_t transport_seen;
     /* audio-thread queue */
     dw_cmd_t q[DW_CMDQ];
     volatile uint32_t q_head, q_tail;
@@ -109,8 +127,13 @@ void dw_app_button(dw_app_t *a, int btn, int down);
 void dw_app_key(dw_app_t *a, int key, int down, int velocity);
 void dw_app_midi(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);   /* MIDI in (any thread that owns the UI) */
 /* MIDI in on the audio thread, the channel already checked: notes (to the arpeggiator when it is on), the other
- * performance messages, and MIDI clock, start, continue and stop for the arpeggiator */
+ * performance messages, and MIDI clock for the arpeggiator and the sequencer; start and continue play the sequencer
+ * from its first step, stop stops it (an external transport, as PLAY) */
 void dw_app_midi_audio(dw_app_t *a, uint8_t status, uint8_t d1, uint8_t d2);
+/* the audio thread: the arpeggiator's and the sequencer's clocks counted from here (a bar line of an external clock,
+ * Link's when it takes over), without starting or stopping anything */
+void dw_app_clock_align(dw_app_t *a);
+int dw_app_save_wifi(dw_app_t *a);             /* the main loop: set.wifi into the settings stored (0 ok) */
 #define DW_SYSEX_DUMP 57u      /* F0 42 3n 03 40, 51 bytes, F7 */
 /* a DW-8000 SysEx frame (p: the bytes between F0 and F7), or our own NAME (7D 44 47 06, then 1..15 characters,
  * ASCII 32..95: the edit buffer's program name, for a WRITE REQUEST after it; the page installs a bank so). Returns the

@@ -5,10 +5,16 @@
  * units (fm1.toml o2).
  *
  * Threads: app_render runs in the audio interrupt. It takes MIDI in itself (performance messages straight to the
- * engine) and the UI's commands through dw_app's queue; everything else is the main loop's. */
+ * engine) and the UI's commands through dw_app's queue; everything else is the main loop's.
+ *
+ * GLOBAL's ABLETON LINK turns the Wi-Fi on (MODE AUTO: the networks kept, a new one given over USB) and joins Ableton
+ * Link. With a peer in the session the main loop schedules the session's clock (ui/link_clock.c), and the render gives
+ * it to the arpeggiator and the sequencer as MIDI clock, dropping MIDI's own meanwhile; the session's start and stop
+ * play and stop the sequencer, as MIDI's do. The networks kept are part of the settings (APP_WIFI_STORE). */
 #include "beam.h"
 #include "dw_app.h"
 #include "dw_data.h"
+#include "link_clock.h"
 #include "romload.h"
 #include "splash.h"
 #include "ui.h"
@@ -67,6 +73,80 @@ static int store_load(int obj, void *dst, uint32_t max) { return plat_store_load
 static int store_save(int obj, const void *src, uint32_t len) { return plat_store_save(store_obj(obj), src, len); }
 static const dw_store_t STORE = {store_load, store_save};
 
+/* ------------------------------------------------------------------ Ableton Link --- */
+static dwl_clock_t link_clock;
+static const dwl_timeline_t LINK_TIMELINE = {plat_link_now, plat_link_beat_at, plat_link_time_at, plat_link_phase,
+                                             plat_link_t24, plat_link_playing, plat_link_play_beat};
+/* a clock taken this much before its time: the block it lands in is heard a block later, so a block and a half
+ * centres it on the beat (as DCO-2's, measured on an FM-1 against Live: within -6..+4 ms of Link's sixteenths) */
+#define LINK_LEAD_US (3u * APP_BLOCK * 1000000u / (2u * 44100u))
+static int link_set = -1;                /* GLOBAL's LINK as last given to the platform */
+static uint8_t wifi_dirty;               /* the platform changed the networks kept: to the store from the main loop */
+typedef char wifi_record_fits[(DW_WIFI_STORE == PLAT_WIFI_STORE_SIZE) ? 1 : -1];
+
+uint8_t *app_wifi_store(void) { return (uint8_t *)dw.set.wifi; }   /* (loaded with the settings, in app_init) */
+void app_wifi_store_dirty(void) { wifi_dirty = 1; }
+
+static int link_state(int on, int peers)   /* DW_LINK_*, from the Wi-Fi's state */
+{
+    char ssid[33];
+    switch (on ? plat_wifi_state() : WIFI_OFF) {
+    case WIFI_OFF: return DW_LINK_OFF;
+    case WIFI_CONNECTED: return peers ? DW_LINK_FOLLOW : DW_LINK_ALONE;
+    case WIFI_FAILED: return DW_LINK_FAILED;
+    case WIFI_ON: return plat_wifi_saved(0, ssid) ? DW_LINK_SEARCHING : DW_LINK_NO_NET;
+    default: return DW_LINK_CONNECTING;           /* (starting, joining, asking for an address) */
+    }
+}
+
+static void link_frame(void)             /* main loop */
+{
+    int on = dw.set.link, peers, state, bpm10;
+    int32_t mpb;
+    if (on != link_set) {
+        link_set = on;
+        plat_wifi_on(on);
+        plat_link_enable(on);
+    }
+    if (wifi_dirty) {
+        wifi_dirty = 0;
+        dw_app_save_wifi(&dw);
+    }
+    peers = on && plat_link_on() ? (int)plat_link_peers() : 0;
+    dwl_schedule(&link_clock, &LINK_TIMELINE, peers > 0);
+    state = link_state(on, peers);
+    mpb = on ? plat_link_mpb() : 0;
+    bpm10 = mpb > 0 ? (int)(600000000 / mpb) : 0;
+    if (state == DW_LINK_FAILED) {                 /* (the reason, cut to the field) */
+        const char *why = plat_wifi_why();
+        uint32_t i;
+        for (i = 0; i + 1u < sizeof dw.link_why && why[i]; i++)
+            dw.link_why[i] = why[i];
+        dw.link_why[i] = 0;
+    }
+    if (state != dw.link_state || peers != dw.link_peers || bpm10 != dw.link_bpm10) {
+        dw.link_state = state;
+        dw.link_peers = peers;
+        dw.link_bpm10 = bpm10;
+        dw.dirty = 1;
+    }
+}
+
+static void link_in(void)                /* audio interrupt: the session's clocks due */
+{
+    int f;
+    uint32_t now = plat_ticks24();
+    while ((f = dwl_due(&link_clock, now, LINK_LEAD_US * PLAT_TICKS_PER_US)) != 0) {
+        if (f & DWL_ALIGN)
+            dw_app_clock_align(&dw);
+        if (f & DWL_STOP)
+            dw_app_midi_audio(&dw, 0xFC, 0, 0);
+        if (f & DWL_START)
+            dw_app_midi_audio(&dw, 0xFA, 0, 0);
+        dw_app_midi_audio(&dw, 0xF8, 0, 0);
+    }
+}
+
 /* ------------------------------------------------------------------ audio --- */
 static void midi_in(void)                /* audio interrupt */
 {
@@ -74,8 +154,9 @@ static void midi_in(void)                /* audio interrupt */
     int port;
     while (plat_midi_in(&pkt, &port)) {
         uint8_t st = (uint8_t)(pkt >> 8), d1 = (uint8_t)(pkt >> 16 & 0x7F), d2 = (uint8_t)(pkt >> 24 & 0x7F);
-        if (st == 0xF8 || st == 0xFA || st == 0xFB || st == 0xFC) {   /* clock and transport: the arpeggiator's */
-            dw_app_midi_audio(&dw, st, 0, 0);
+        if (st == 0xF8 || st == 0xFA || st == 0xFB || st == 0xFC) {   /* clock and transport, unless Link leads */
+            if (!link_clock.active)
+                dw_app_midi_audio(&dw, st, 0, 0);
             continue;
         }
         if (st >= 0xF0 || st < 0x80)
@@ -100,6 +181,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             lr[i] = 0;
         return;
     }
+    link_in();
     midi_in();
     dw_app_audio(&dw, render_buf, render_right, n);
     for (i = 0; i < n; i++) {
@@ -182,6 +264,7 @@ static void start(void)
 
 void app_init(void)
 {
+    dwl_init(&link_clock);
     rl_init(&loader, &FLASH);
     plat_cpu2_set(1);                        /* (or one core: the render does it all, core2_start answering 0) */
     start();
@@ -278,6 +361,7 @@ static void input(void)
     keys_held = keys;
     btn_held = btn;
     dw_app_time(&dw, plat_ms());
+    link_frame();
     tell_computer();
     if (!beam_lights(plat_ms())) {
         plat_glow(1);

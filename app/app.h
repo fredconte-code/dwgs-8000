@@ -15,6 +15,10 @@ void app_overload(void);
 #define APP_SYSEX                        /* the DW-8000's SysEx over USB (program dumps, parameter changes, write)
                                           * and the ROM loader's (ui/romload.h) */
 int app_sysex(const uint8_t *p, uint32_t n);
+#define APP_WIFI_STORE                   /* the Wi-Fi networks kept in the settings (ui/dw_app.h set.wifi): the data area
+                                          * has no two sectors left for an object of their own */
+uint8_t *app_wifi_store(void);
+void app_wifi_store_dirty(void);
 #define APP_SPLASH                       /* the boot screen: the logotype over the sixteen DWGS waves (ui/splash.c) */
 void app_splash(void);
 

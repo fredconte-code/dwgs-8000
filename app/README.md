@@ -55,27 +55,47 @@ envelopes, MG and CVs update on the OS's tick (6.96 ms), as on the original.
 | REC | Chord mode (`ui/chord.c`): one key, a whole chord. REC turns it on with its page (REC lit); REC on its page turns it off. Held, a key sets the KEY. K1-K4 (or SELECT and ALGO): KEY; SCALE (major, minor, dorian, phrygian, lydian, mixolydian, harmonic and melodic minor: each key plays its degree's chord, a key outside the scale the degree under it; PARALLEL MAJ / MIN: every key the same major or minor shape on its own root); CHORD (triad, seventh, ninth, eleventh, add 9, sixth, sus 2, sus 4, power, fourths); VOICING (close, first and second inversion, open, a bass an octave under, AUTO: the inversion nearest the last chord). MIDI notes too; with ARP on, the arpeggiator plays the chords. SAVE on its page keeps the settings |
 | ARP | The arpeggiator: on, with its page (mode UP, DOWN, UP-DOWN, ORDER, RANDOM; range 1-4 octaves; tempo 40-240 BPM, or MIDI clock when it comes; division 1/4 to 1/32 with triplets; gate; latch). ARP again on its page turns it off; SAVE there keeps its settings. Keys and MIDI notes play it (`ui/arp.c`) |
 | PLAY | Starts and stops the Euclidean sequencer (lit while it runs) |
-| GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too), stereo (on by default: the dry sound in the middle, the delay's echoes spread, the right channel's tap modulated the other way and up to 10 ms later; off: the DW-8000's mono, the same on both sides), restore bank (ALGO chooses A..H, SAVE twice: the programs written to that bank erased, the build's bank back) |
+| GLO | Global settings: master tune, MIDI channel, velocity curve, key assign (POLY 1, POLY 2, UNISON 1, UNISON 2), hold (ALGO up on, down off; a sustain pedal, CC 64, holds too), stereo (on by default: the dry sound in the middle, the delay's echoes spread, the right channel's tap modulated the other way and up to 10 ms later; off: the DW-8000's mono, the same on both sides), restore bank (ALGO chooses A..H, SAVE twice: the programs written to that bank erased, the build's bank back), Ableton Link (below) |
 | MIDI | As the DW-8000's MIDI implementation (service manual): notes (folded into 24..108), pitch bend, CC 1 (OSC MG) and CC 2 (VCF MG) at 5 bits, CC 7 volume, CC 64 hold, CC 65 portamento, aftertouch at 6 bits (poly pressure taken as the highest), bank select (CC 0, 0..7: A..H; kept for the program changes after it) and program change (0..63 in that bank, 64..127 the next: with no bank select, A and B as before; the DW-8000 folds 64..127 onto 0..63) |
 | SysEx (USB) | The DW-8000's: device ID request, data save request (the edit buffer as 51 bytes), data load, parameter change, write request (to the current bank) with write completed/error; DWGS-8000's NAME (`F0 7D 44 47 06`, up to 15 characters, upper case: the edit buffer's name, kept by a data load and written with it); and the ROM loader's (`ui/romload.h`, commands 01..05). Out, as the panel changes (`dw_app_tx`), so the page follows it: a parameter change for a value turned, a data dump when several change at once (COMPARE), a bank select and a program change when another program plays; never what the computer itself sent |
 | Power-on | A beam of light crosses the LEDs left to right (`ui/beam.c`); the boot screen stays 1.5 s longer, the keys already playing |
+
+## Ableton Link
+
+GLO's ABLETON LINK (ALGO up on, down off; SAVE keeps it) turns on the Wi-Fi (fm1-base's own stack: 2.4 GHz, WPA2) and
+joins Link sessions on the network (fm1-base's `link/`). The arpeggiator and the sequencer then run on the session's
+clock: `ui/link_clock.c` turns its timeline into MIDI clocks, 24 a beat, scheduled from the main loop ahead of time and
+taken in the render a block and a half before each one's time (the block is heard a block later, so the notes centre
+on the beat). The first clock lines up with the session's next bar; a session that starts plays the sequencer from its
+start beat, one that stops stops it; a timeline that jumps by more than a beat lines up again. While a session leads,
+MIDI clock in is ignored. The row says OFF, NO NETWORK (none kept), SEARCHING, CONNECTING, FAILED, ON (no peers) or how
+many peers it follows, and the notes under the rows the session's tempo or why the Wi-Fi failed; with peers, ARP's and
+SEQ's tempo say LINK.
+
+The network is joined from the page's Link tab (`web/wifi.mjs`: fm1-base's Wi-Fi frames, `F0 7D 4C 57`, the ones
+`tools/fm1_remote.py wifi` sends), once: fm1-base keeps up to four, the WPA2 key and not the password. The data area
+has no two sectors left for an object of their own, so the record (336 bytes) is part of the settings
+(`APP_WIFI_STORE`, `dw_settings_t.wifi`), written into the stored settings when it changes without storing the other
+settings (SAVE does that); settings saved by 1.0.x load with no network kept and LINK off. On an FM-1 against Live at
+120 BPM, the arpeggiator's notes on the USB recording landed within -9..0 ms of Link's sixteenths, as DCO-2's do;
+after a power-off it joined the network kept and the session again on its own.
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `engine/` | The voice engine (C99, no platform calls, no libm): `dw_core.c` (envelopes, CV laws, pitch, VCF), `dw_synth.c` (voices, MG, delay, resampler), `dw_params.c`, `dw_math.h`; the own ROM, generated: `dw_waves.c`, `dw_tables.c` |
-| `ui/` | The instrument (`dw_app.c`: banks, WRITE, COMPARE, controls, the queue to the audio thread) the screens (`ui.c`, drawn band by band by `gfx.c`), the boot screen (`splash.c`: the logotype drawn from straight-line vectors over the sixteen DWGS waves), the power-on beam (`beam.c`), the arpeggiator (`arp.c`), the Euclidean sequencer (`seq.c`), chord mode (`chord.c`) and the ROM loader (`romload.c`: the player's ROMs into the flash) |
+| `ui/` | The instrument (`dw_app.c`: banks, WRITE, COMPARE, controls, the queue to the audio thread) the screens (`ui.c`, drawn band by band by `gfx.c`), the boot screen (`splash.c`: the logotype drawn from straight-line vectors over the sixteen DWGS waves), the power-on beam (`beam.c`), the arpeggiator (`arp.c`), the Euclidean sequencer (`seq.c`), chord mode (`chord.c`), the ROM loader (`romload.c`: the player's ROMs into the flash) and Ableton Link's clock (`link_clock.c`) |
 | `app.c`, `app.h`, `fm1.toml`, `words.tsv` | The fm1-base app around them |
 | `host/` | Host tools: the simulator (`sim.c`) and a renderer (`render.c`) |
-| `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`, `test_chord.c`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `chord.txt`, `tell.txt`, `romload.txt`, `presets.txt`, `banks.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
+| `tests/` | Engine tests (`test_engine.c`, `test_beam.c`, `test_arp.c`, `test_seq.c`, `test_chord.c`, `test_link.c`), the page's Wi-Fi frames (`wifi.mjs`), the simulator scripts (`basic.txt`, `sysex.txt`, `arp.txt`, `seq.txt`, `chord.txt`, `tell.txt`, `romload.txt`, `presets.txt`, `banks.txt`; `romload_real.txt` with the player's ROMs), the FM-1's freestanding compile (`check_device.sh`: no libm, only felucca-bsp's memset/memcpy/memcmp), a syntax check of `app.c` against fm1-base's headers |
 | `tools/gen_waves.py`, `tools/gen_tables.py` | Write the own ROM's waves and tables as C (`engine/dw_waves.c`, `engine/dw_tables.c`) |
 | `tools/banks/`, `tools/preset_kit.py` | The own banks, `bank_a.py`..`bank_h.py`: each program as the init program with its changes (the shorthand in `preset_kit.py`), and what the sound is after |
 | `tools/gen_presets.py` | Checks the banks and writes them as C (`engine/dw_presets.c`) and as JSON for the page (`web/banks/`): `cd tools && python3 gen_presets.py ../engine/dw_presets.c ../web/banks` |
 | `tools/gen_data.py` | Writes the ROM and factory-bank data as C from the user's own files, into `build/gen/` |
 | `tools/tape_bank.py` | Decodes a DW-8000 tape dump (WAV) into its 64 programs, as JSON (`web/tape.mjs` is its port) |
 | `tools/logo_svg.py` | Draws `web/logo.svg` from the splash's polygons |
-| `web/` | The player's page over Web MIDI (published as the site): the editor, the ROM loader (its frames in `romsysex.mjs`, shared with the tests), presets and tape dumps, the own banks to install (`banks/`) |
+| `web/` | The player's page over Web MIDI (published as the site): the editor, the ROM loader (its frames in `romsysex.mjs`, shared with the tests), presets and tape dumps, the own banks to install (`banks/`), the Wi-Fi network for Ableton Link (`wifi.mjs`) |
 
 Korg data (wave ROMs, OS tables, factory programs) never enters the repository. The firmware plays the ROMs the
 player loads into the flash (`ui/romload.c`: the OS ROM and the four wave ROMs, 148 KiB at 0x97000, checked by CRC-32
@@ -113,8 +133,9 @@ files and its Python.
 base/.venv/bin/python base/tools/fm1_install.py app/build/dwgs8000.fwsc
 ```
 
-The public build's image is 329 KB, 128 KiB of it the own waves and 34 KiB the eight banks: 4 KiB of the 32 KiB of
-RAM code, 70 KiB of the 96 KiB of RAM, and 116 KiB of the 336 KiB pool (the delay line and the voices). Bluetooth MIDI is fm1-base's own stack
+The build's image is 503 KB with Ableton Link and the Wi-Fi (1.0.1's was 329 KB), 128 KiB of it the own waves and
+34 KiB the eight banks: 4 KiB of the 32 KiB of RAM code, 77 KiB of the 96 KiB of RAM (70 KiB without Link), and 116
+KiB of the 336 KiB pool (the delay line and the voices). Bluetooth MIDI is fm1-base's own stack
 (`ble_stack = "own"`), so no whole AC79 SDK checkout is needed.
 
 The render runs on both cores (`cpu2 = true`): the second renders the odd voices. Measured on the FM-1 at 360 MHz,
@@ -132,3 +153,4 @@ the Firmware Hub reads (1.0.0's `FM-1_26683010000` was one too many).
   the clock circuit's CV-to-frequency curve.
 - Calibrate the VCF against the factory recordings.
 - SysEx over the TRS MIDI input: fm1-base hands the app SysEx from USB only.
+- The render's load with Ableton Link on is still to be measured on an FM-1.

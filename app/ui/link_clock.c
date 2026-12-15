@@ -1,0 +1,104 @@
+/* Copyright (c) 2026 Conte Audio Lab */
+/* Ableton Link as MIDI clock: see link_clock.h. */
+#include "link_clock.h"
+
+#define CLOCKS 24
+#define LATE_UB DWL_BEAT                /* the timeline jumped this far from the clocks: start again on a bar */
+
+void dwl_init(dwl_clock_t *lc)
+{
+    lc->head = lc->tail = 0;
+    lc->active = 0;
+    lc->beat_ub = -1;
+    lc->k = 0;
+    lc->playing = 0;
+    lc->start_ub = -1;
+    lc->stop = 0;
+    lc->align = 0;
+    lc->clocks = 0;
+}
+
+static int64_t clock_ub(const dwl_clock_t *lc)
+{
+    return lc->beat_ub + (int64_t)(lc->k * 125000 / 3);   /* k x 1,000,000 / 24 */
+}
+
+/* the first clock: on the next bar line, aligned, and started if the session plays */
+static void begin(dwl_clock_t *lc, const dwl_timeline_t *tl, int64_t ub)
+{
+    lc->beat_ub = ub - tl->phase(ub, DWL_QUANTUM) + DWL_QUANTUM;
+    lc->k = 0;
+    lc->align = 1;
+    lc->playing = tl->playing();
+    lc->start_ub = lc->playing ? lc->beat_ub : -1;
+    lc->stop = 0;
+    lc->active = 1;
+}
+
+void dwl_schedule(dwl_clock_t *lc, const dwl_timeline_t *tl, int follow)
+{
+    int64_t now, ub;
+    int p;
+    if (!follow || (ub = tl->beat_at(now = tl->now())) < 0) {
+        lc->active = 0;
+        lc->beat_ub = -1;
+        return;
+    }
+    if (lc->beat_ub < 0 || clock_ub(lc) < ub - LATE_UB || clock_ub(lc) > ub + DWL_QUANTUM + LATE_UB)
+        begin(lc, tl, ub);
+    p = tl->playing();
+    if (p != lc->playing) {
+        lc->playing = p;
+        if (p) {                                   /* on the beat it took effect at, else the next whole one */
+            int64_t at = tl->play_beat(), next = lc->k ? lc->beat_ub + DWL_BEAT : lc->beat_ub;
+            int64_t on = at - tl->phase(at, DWL_BEAT);
+            if (on < at)
+                on += DWL_BEAT;
+            lc->start_ub = on > next ? on : next;
+        } else {
+            lc->stop = 1;
+            lc->start_ub = -1;
+        }
+    }
+    while (lc->head - lc->tail < DWL_RING) {
+        int64_t t = tl->time_at(clock_ub(lc));
+        uint32_t i = lc->head % DWL_RING;
+        uint8_t f = DWL_CLOCK;
+        if (t - now > DWL_AHEAD_US)
+            break;
+        if (lc->align) {
+            f |= DWL_ALIGN;
+            lc->align = 0;
+        }
+        if (lc->stop) {
+            f |= DWL_STOP;
+            lc->stop = 0;
+        }
+        if (lc->k == 0 && lc->start_ub >= 0 && lc->beat_ub >= lc->start_ub) {
+            f |= DWL_START;
+            lc->start_ub = -1;
+        }
+        lc->t24[i] = tl->t24(t);
+        lc->flags[i] = f;
+        lc->head = lc->head + 1u;                  /* (the entry first: the render reads up to head) */
+        lc->clocks++;
+        if (++lc->k == CLOCKS) {
+            lc->k = 0;
+            lc->beat_ub += DWL_BEAT;
+        }
+    }
+}
+
+int dwl_due(dwl_clock_t *lc, uint32_t now24, uint32_t lead24)
+{
+    uint32_t i;
+    int f;
+    if (lc->tail == lc->head)
+        return 0;
+    i = lc->tail % DWL_RING;
+    if ((int32_t)(now24 + lead24 - lc->t24[i]) < 0)
+        return 0;
+    f = lc->flags[i];
+    lc->tail = lc->tail + 1u;
+    return f;
+}

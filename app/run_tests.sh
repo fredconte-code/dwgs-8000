@@ -1,7 +1,8 @@
 #!/bin/sh
 # Copyright (c) 2026 Conte Audio Lab
 # Build the host tools without Korg data (synthetic waves, no factory bank) and run the tests; then again with the
-# user's ROMs when DW8000_DATA points at the material folder. First, the FM-1's freestanding compile (check_device.sh).
+# user's ROMs when DW8000_DATA points at the material folder. First, the FM-1's freestanding compile (check_device.sh),
+# then the page's tables (tests/params.mjs), Wi-Fi frames (tests/wifi.mjs) and tape banks.
 set -e
 cd "$(dirname "$0")"
 run() {
@@ -10,6 +11,7 @@ run() {
     ./build/test_arp
     ./build/test_seq
     ./build/test_chord
+    ./build/test_link
     mkdir -p build/test-out
     ./build/sim tests/basic.txt build/test-out
     ./build/sim tests/sysex.txt build/test-out
@@ -23,6 +25,7 @@ run() {
 tests/check_device.sh
 (cd tools && python3 -m unittest -q test_tape_bank)
 node tests/params.mjs
+node tests/wifi.mjs
 node tests/tape.mjs ${DW8000_DATA:+"$DW8000_DATA"}
 DW8000_DATA= ./build_host.sh
 run

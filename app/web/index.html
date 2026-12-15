@@ -26,6 +26,7 @@
       <button role="tab" data-tab="roms" aria-selected="false">ROMs</button>
       <button role="tab" data-tab="presets" aria-selected="false">Presets</button>
       <button role="tab" data-tab="banks" aria-selected="false">Banks</button>
+      <button role="tab" data-tab="link" aria-selected="false">Link</button>
       <button role="tab" data-tab="install" aria-selected="false">Install</button>
     </div>
     <div class="link">
@@ -167,6 +168,56 @@
           <span id="kit-status" class="status"></span>
         </div>
         <ol class="names" id="kit-names"></ol>
+      </div>
+    </section>
+
+    <!-- Ableton Link: the FM-1's Wi-Fi network (wifi.mjs), joined over USB -->
+    <section class="tab" id="tab-link" hidden>
+      <div class="sheet two">
+        <div>
+          <h2>Wi-Fi network</h2>
+          <p>DWGS-8000 follows Ableton Link over Wi-Fi. Pick the network your computer is on (2.4 GHz, WPA2) and
+            type its password: it goes over USB to the FM-1, which keeps the network and joins it on its own from then
+            on.</p>
+          <div class="actions">
+            <span id="wifi-state" class="status">Not asked yet</span>
+            <button class="key wide" id="wifi-refresh">Refresh</button>
+          </div>
+          <div class="actions">
+            <button class="key wide" id="wifi-scan">Look for networks</button>
+            <select id="wifi-found" aria-label="Networks the FM-1 found"><option value="">No scan yet</option></select>
+          </div>
+          <div class="actions">
+            <input class="field" id="wifi-ssid" type="text" autocomplete="off" spellcheck="false" maxlength="32"
+              placeholder="Network name" aria-label="Network name">
+            <input class="field" id="wifi-pass" type="password" autocomplete="off" maxlength="63"
+              placeholder="Password" aria-label="Password">
+            <button class="key wide" id="wifi-join">Join</button>
+          </div>
+          <span id="wifi-status" class="status"></span>
+          <h2 class="gap">Networks kept</h2>
+          <ul class="kept" id="wifi-kept"><li class="fine">None yet</li></ul>
+          <p class="fine">The FM-1 keeps up to four networks, the most recent first, and joins the one it finds. It
+            keeps the key made from the password, not the password; this page sends it nowhere but to the FM-1.</p>
+        </div>
+        <div>
+          <h2>Playing with Link</h2>
+          <ol>
+            <li>Join the network here, once.</li>
+            <li>On the FM-1, GLOBAL: ABLETON LINK on. It says SEARCHING, CONNECTING, then ON or how many peers it
+              follows; with peers, the tempo is the session's (ARP and SEQ show LINK).</li>
+            <li>In Live (or any Link app on the same network), turn Link on. The arpeggiator and the sequencer play
+              on the session's beat; with Start Stop Sync on in Live, its start and stop start and stop the
+              sequencer.</li>
+          </ol>
+          <p>If it fails, the FM-1 says why under GLOBAL (a wrong password, the network not found). The FM-1 joins
+            2.4 GHz WPA2 networks: not 5 GHz ones, open ones or WPA3-only ones. A router with both bands needs its
+            2.4 GHz one on, and the computer on the same network. On a Mac, the firewall must let Live take incoming
+            connections, or Live never sees the FM-1.</p>
+          <p class="fine">DWGS-8000 times its notes for its own output, as Link asks of every app. A computer whose
+            speakers lag more than it reports (a MacBook's own, by about 10 ms) plays its side a little late; through
+            an audio interface or wired headphones the two meet.</p>
+        </div>
       </div>
     </section>
 

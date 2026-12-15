@@ -113,13 +113,32 @@ static void arp_cfg(arp_t *r, int field, int v)
     }
 }
 
+void dw_app_clock_align(dw_app_t *a)
+{
+    arp_start(&a->arp);
+    seq_start(&a->seq);
+}
+
+static void transport(dw_app_t *a, int on)       /* audio thread: an external start or stop, the sequencer's PLAY */
+{
+    seq_set_running(&a->seq, on);
+    a->transport_on = on;
+    a->transport_n = a->transport_n + 1u;
+}
+
 void dw_app_midi_audio(dw_app_t *a, uint8_t st, uint8_t d1, uint8_t d2)
 {
     switch (st >= 0xF0 ? st : st & 0xF0) {
     case 0xF8: arp_clock(&a->arp); seq_clock(&a->seq); return;
     case 0xFA:
-    case 0xFB: arp_start(&a->arp); seq_start(&a->seq); return;
-    case 0xFC: arp_stop(&a->arp); seq_stop(&a->seq); return;
+    case 0xFB:
+        arp_start(&a->arp);
+        transport(a, 1);
+        return;
+    case 0xFC:
+        arp_stop(&a->arp);
+        transport(a, 0);
+        return;
     case 0x90: note_route(a, d1, d2); return;
     case 0x80: note_route(a, d1, 0); return;
     case 0xB0:
@@ -250,14 +269,16 @@ static void settings_defaults(dw_settings_t *s)
     chord_defaults(&s->chord);
 }
 
-/* the settings; those saved before `build` was added are taken too, their build 0 */
+/* the settings; those saved before `wifi` was added are taken too, no network kept, and those before `build`, their
+ * build 0 */
 static int settings_load(dw_app_t *a)          /* 1 loaded, 0 the defaults */
 {
     dw_settings_t *s = &a->set;
     int n;
     memset(s, 0, sizeof *s);
     n = a->store.load ? a->store.load(STORE_SETTINGS, s, sizeof *s) : -1;
-    if ((n != (int)sizeof *s && n != (int)__builtin_offsetof(dw_settings_t, build)) || s->magic != SETTINGS_MAGIC
+    if ((n != (int)sizeof *s && n != (int)__builtin_offsetof(dw_settings_t, wifi)
+         && n != (int)__builtin_offsetof(dw_settings_t, build)) || s->magic != SETTINGS_MAGIC || s->link > 1
         || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank >= DW_BANKS
         || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp)
         || !seq_cfg_valid(&s->seq)) {
@@ -270,6 +291,17 @@ static int settings_load(dw_app_t *a)          /* 1 loaded, 0 the defaults */
 }
 
 static int settings_save(dw_app_t *a) { return a->store.save ? a->store.save(STORE_SETTINGS, &a->set, sizeof a->set) : -1; }
+/* the Wi-Fi record into the settings as they were saved (the rest unchanged until SAVE stores it); none saved yet, or
+ * from before `wifi`: the settings as they are */
+int dw_app_save_wifi(dw_app_t *a)
+{
+    static dw_settings_t saved;
+    int n = a->store.load ? a->store.load(STORE_SETTINGS, &saved, sizeof saved) : -1;
+    if (n != (int)sizeof saved || saved.magic != SETTINGS_MAGIC)
+        return settings_save(a);
+    memcpy(saved.wifi, a->set.wifi, sizeof saved.wifi);
+    return a->store.save ? a->store.save(STORE_SETTINGS, &saved, sizeof saved) : -1;
+}
 
 /* ------------------------------------------------------------------ program --- */
 void dw_app_say(dw_app_t *a, const char *l1, const char *l2)
@@ -396,6 +428,7 @@ static void global_change(dw_app_t *a, int delta)
         a->set.mono = delta < 0;
         push(a, CMD_MONO, a->set.mono, 0, 0);
         break;
+    case GLOBAL_LINK: a->set.link = delta > 0; break;   /* ALGO up on, down off (app.c starts the Wi-Fi) */
     case GLOBAL_RESTORE:                           /* ALGO: the bank, A .. H */
         a->restore_bank += delta;
         a->restore_bank = a->restore_bank < 0 ? 0 : a->restore_bank >= DW_BANKS ? DW_BANKS - 1 : a->restore_bank;
@@ -902,6 +935,13 @@ int dw_app_tx(dw_app_t *a, uint8_t *out)
 void dw_app_time(dw_app_t *a, uint32_t ms)
 {
     a->now = ms;
+    if (a->transport_n != a->transport_seen) {     /* the sequencer started or stopped from outside */
+        a->transport_seen = a->transport_n;
+        if (a->seq_on != a->transport_on) {
+            a->seq_on = a->transport_on;
+            a->dirty = 1;
+        }
+    }
     if (a->msg_until && ms >= a->msg_until) {
         a->msg_until = 0;
         a->dirty = 1;
