@@ -75,17 +75,19 @@ static const dw_store_t STORE = {store_load, store_save};
 
 /* ------------------------------------------------------------------ Ableton Link --- */
 static dwl_clock_t link_clock;
+static uint8_t wifi_dirty;               /* the platform changed the networks kept: to the store from the main loop */
+typedef char wifi_record_fits[(DW_WIFI_STORE == PLAT_WIFI_STORE_SIZE) ? 1 : -1];
+
+uint8_t *app_wifi_store(void) { return (uint8_t *)dw.set.wifi; }   /* (loaded with the settings, in app_init) */
+void app_wifi_store_dirty(void) { wifi_dirty = 1; }
+
+#if FM1B_LINK
 static const dwl_timeline_t LINK_TIMELINE = {plat_link_now, plat_link_beat_at, plat_link_time_at, plat_link_phase,
                                              plat_link_t24, plat_link_playing, plat_link_play_beat};
 /* a clock taken this much before its time: the block it lands in is heard a block later, so a block and a half
  * centres it on the beat (as DCO-2's, measured on an FM-1 against Live: within -6..+4 ms of Link's sixteenths) */
 #define LINK_LEAD_US (3u * APP_BLOCK * 1000000u / (2u * 44100u))
 static int link_set = -1;                /* GLOBAL's LINK as last given to the platform */
-static uint8_t wifi_dirty;               /* the platform changed the networks kept: to the store from the main loop */
-typedef char wifi_record_fits[(DW_WIFI_STORE == PLAT_WIFI_STORE_SIZE) ? 1 : -1];
-
-uint8_t *app_wifi_store(void) { return (uint8_t *)dw.set.wifi; }   /* (loaded with the settings, in app_init) */
-void app_wifi_store_dirty(void) { wifi_dirty = 1; }
 
 static int link_state(int on, int peers)   /* DW_LINK_*, from the Wi-Fi's state */
 {
@@ -146,6 +148,12 @@ static void link_in(void)                /* audio interrupt: the session's clock
         dw_app_midi_audio(&dw, 0xF8, 0, 0);
     }
 }
+#else
+/* no Link where the platform has none (the .rfm1 for host apps: fm1-base's host has no Wi-Fi of its own): GLOBAL's
+ * LINK stays OFF */
+static void link_frame(void) { wifi_dirty = 0; }
+static void link_in(void) {}
+#endif
 
 /* ------------------------------------------------------------------ audio --- */
 static void midi_in(void)                /* audio interrupt */
