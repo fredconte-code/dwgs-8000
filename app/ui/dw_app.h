@@ -8,6 +8,7 @@
 #include "arp.h"
 #include "seq.h"
 #include "chord.h"
+#include "extras.h"
 #include "dw_engine.h"
 
 /* the FM-1's controls (fm1-base plat.h order) */
@@ -19,7 +20,7 @@ enum { ENC_SELECT, ENC_ALGO, ENC_PRESET, ENC_K1, ENC_K2, ENC_K3, ENC_K4, NENC };
 
 enum { PAGE_MAIN, PAGE_GRID, PAGE_ENV, PAGE_GLOBAL, PAGE_ARP, PAGE_SEQ, PAGE_CHORD, NPAGE };
 enum { GLOBAL_TUNE, GLOBAL_MIDI_CH, GLOBAL_VELOCITY, GLOBAL_ASSIGN, GLOBAL_HOLD, GLOBAL_STEREO, GLOBAL_RESTORE,
-       GLOBAL_LINK, NGLOBAL };   /* (LINK after RESTORE: the numbers before it kept) */
+       GLOBAL_LINK, GLOBAL_EXTRAS, NGLOBAL };   /* (each added after the others: the numbers before kept) */
 /* Ableton Link as app.c finds it (dw_app_t link_state): off; on with no Wi-Fi network kept (one is given over USB or
  * the page); looking for the networks kept; joining one (or asking for its address); the last join failed (link_why
  * says why); joined and alone in its session; following a session with peers (the arpeggiator and the sequencer on
@@ -61,6 +62,8 @@ typedef struct {
     uint32_t build;            /* the firmware build that saved them: a new one (an install) starts on A11 */
     uint32_t wifi[DW_WIFI_STORE / 4];   /* the Wi-Fi networks kept (fm1-base's record, APP_WIFI_STORE: the data area
                                          * has no room for an object of its own); zeros in settings saved before it */
+    uint8_t ignore, rsv[3];    /* 1: GLOBAL's PRESET EXTRAS off; stored only when it is, so an older firmware still
+                                * reads the settings otherwise */
 } dw_settings_t;
 
 enum { CMD_NOTE_ON, CMD_NOTE_OFF, CMD_PARAM, CMD_MIDI, CMD_TUNE, CMD_ALL_OFF, CMD_PANIC, CMD_HOLD, CMD_ARP_ON,
@@ -74,7 +77,10 @@ typedef struct {
     dw_synth_t *synth;
     dw_store_t store;
     dw_program_t bank[DW_PROGRAMS];   /* the bank playing (bank_loaded); the others are in the store */
+    uint8_t extras[DW_PROGRAMS][PX_BYTES];   /* and its programs' arpeggiator, sequencer and chords (ui/extras.h) */
     int bank_loaded;           /* -1 none yet */
+    px_use_t use;              /* whose set.arp, .seq and .chord are: a preset's, or the player's own (what SAVE on
+                                * GLOBAL stores) */
     dw_program_t edit;         /* what plays: the program as loaded, then edited */
     dw_program_t stored;       /* the slot's program, for COMPARE */
     dw_settings_t set;
@@ -141,11 +147,21 @@ void dw_app_clock_align(dw_app_t *a);
 void dw_app_load(dw_app_t *a, uint32_t permille);
 int dw_app_save_wifi(dw_app_t *a);             /* the main loop: set.wifi into the settings stored (0 ok) */
 #define DW_SYSEX_DUMP 57u      /* F0 42 3n 03 40, 51 bytes, F7 */
+#define DW_SYSEX_MAX (9u + 2u * PX_NFIELD)   /* the longest, a preset's extras */
+#define DW_IN_USE 0x7F         /* own frame 0A: the extras in use, not a program's */
 /* a DW-8000 SysEx frame (p: the bytes between F0 and F7), or our own: NAME (7D 44 47 06, then 1..15 characters,
  * ASCII 32..95: the edit buffer's program name, for a WRITE REQUEST after it; the page installs a bank so), or 09 the
  * render's load asked for (answered 7D 44 47 09, the longest block since the last ask in per mille of its time and the
  * xruns, 14 bits each low seven first, between them the platform's smoothed load in %; the longest starts again).
- * Returns the reply's length written to out (F0 .. F7, at most DW_SYSEX_DUMP bytes), 0 for none, -1 when the frame is
+ * A preset's extras, as 01 ON VALUE(2) x 28 (ON PX_ARP + PX_CHORD, the values by PX_*'s numbers, high seven first):
+ *   0A PP            those of program PP (0-63) of the bank playing, or with 7F the ones in use, asked for: answered
+ *                    7D 44 47 0A PP then them, or zeros when it has none
+ *   0A 7F 01 ON ..   these in use from now on (answered the same)
+ *   0B PP [..]       the edit buffer written to program PP, which then plays: with the extras in use, as SAVE; with 00,
+ *                    none; with 01 ON .., these. Answered 7D 44 47 0B PP 00 written, or 01 not
+ *   0C               the edit buffer's name asked for (answered with a NAME, 06)
+ * The DW-8000's own WRITE REQUEST writes the sound alone: the extras stay while the sound is the one they came with.
+ * Returns the reply's length written to out (F0 .. F7, at most DW_SYSEX_MAX bytes), 0 for none, -1 when the frame is
  * not the DW-8000's (nor ours) or not on its channel */
 int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out);
 /* the panel's changes for the computer (the editor page follows them), from the main loop while it reads: the next
@@ -160,6 +176,8 @@ void dw_app_say(dw_app_t *a, const char *l1, const char *l2);
 void dw_app_select_param(dw_app_t *a, int param);
 void dw_app_set_param(dw_app_t *a, int param, int value);
 void dw_app_load_program(dw_app_t *a, int bank, int prog);
+int dw_app_extras(const dw_app_t *a);                                    /* the program's: 0 none, 1 others than those
+                                                                          * in use, 2 those in use */
 int dw_app_value(const dw_app_t *a, int param);                          /* as it plays (COMPARE shows the stored) */
 int dw_app_lit_buttons(const dw_app_t *a);                               /* the buttons to light, bit BTN_* */
 int dw_program_number(int index);                                        /* 0..63 -> 11..88 */

@@ -129,12 +129,12 @@
       <div class="sheet two">
         <div>
           <h2>Send presets</h2>
-          <p>A <code>.syx</code> file of DW-8000 programs (data dumps), or a <code>.wav</code> recording of a
-            DW-8000 tape dump. One program goes to the edit buffer; a bank is written into the bank you choose, from
-            program 11 on.</p>
+          <p>A <code>.calpreset</code> saved here, sounds and extras; a <code>.syx</code> file of DW-8000 programs (data
+            dumps); or a <code>.wav</code> recording of a DW-8000 tape dump. One program goes to the edit buffer; a bank
+            is written into the bank you choose, from program 11 on.</p>
           <label class="drop small-drop" id="syx-drop">
-            <input type="file" id="syx-file" accept=".syx,.wav,.SYX,.WAV">
-            <span id="syx-name">Pick a .syx or a tape .wav</span>
+            <input type="file" id="syx-file" accept=".calpreset,.syx,.wav,.SYX,.WAV">
+            <span id="syx-name">Pick a .calpreset, a .syx or a tape .wav</span>
           </label>
           <div class="actions">
             <select id="syx-bank" aria-label="Bank to write to"><option value="0">Bank A</option><option value="1">Bank B</option><option value="2">Bank C</option><option value="3">Bank D</option><option value="4">Bank E</option><option value="5">Bank F</option><option value="6">Bank G</option><option value="7">Bank H</option></select>
@@ -143,14 +143,16 @@
           </div>
         </div>
         <div>
-          <h2>Back up a bank</h2>
-          <p>Reads the 64 programs of a bank, one by one, and saves them as a <code>.syx</code> file you can send
-            back later, here or to a DW-8000.</p>
+          <h2>Save to this computer</h2>
+          <p>The program playing, as it is now, or the 64 programs of a bank. <code>.calpreset</code> keeps each one's
+            extras too: the arpeggiator, the sequencer, the chords and the tempo. <code>.syx</code> keeps the sound
+            alone, for a DW-8000 or another editor.</p>
           <div class="actions">
-            <select id="bak-bank" aria-label="Bank to back up"><option value="0">Bank A</option><option value="1">Bank B</option><option value="2">Bank C</option><option value="3">Bank D</option><option value="4">Bank E</option><option value="5">Bank F</option><option value="6">Bank G</option><option value="7">Bank H</option></select>
-            <button class="key wide" id="bak-go">Back up</button>
-            <span id="bak-status" class="status"></span>
+            <select id="bak-what" aria-label="What to save"><option value="now">The program playing</option><option value="0">Bank A</option><option value="1">Bank B</option><option value="2">Bank C</option><option value="3">Bank D</option><option value="4">Bank E</option><option value="5">Bank F</option><option value="6">Bank G</option><option value="7">Bank H</option></select>
+            <button class="key wide" id="bak-all">Sound and extras</button>
+            <button class="key wide" id="bak-sound">Sound alone</button>
           </div>
+          <span id="bak-status" class="status"></span>
         </div>
       </div>
     </section>

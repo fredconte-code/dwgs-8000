@@ -107,7 +107,7 @@ key 0 0
 
 # the boot screen (ui/splash.c): drawn without errors
 splash splash.png 3
-# GLOBAL's STEREO: on by default, off with ALGO down
+# GLOBAL's STEREO: on by default, off with ALGO down, kept by SAVE for the next start
 press GLO
 expect mono 0
 turn SELECT -9
@@ -115,15 +115,26 @@ turn SELECT 5
 turn ALGO -1
 wait 20
 expect mono 1
+press SAVE
+reboot
+expect mono 1
+press GLO
+turn SELECT -9
+turn SELECT 5
 turn ALGO 1
 wait 20
 expect mono 0
+press SAVE
+reboot
+expect mono 0
+press GLO
 press HOME
 # GLOBAL's ABLETON LINK: off by default, on with ALGO up, kept by SAVE; its row says the state, the notes under the
 # rows what to do; ARP's tempo says LINK while a session leads
 press GLO
 expect link 0
 turn SELECT 9
+turn SELECT -1
 turn ALGO 1
 expect link 1
 link 1 0
@@ -141,6 +152,7 @@ shot arp-link.png
 link 0 0
 press GLO
 turn SELECT 9
+turn SELECT -1
 turn ALGO -1
 expect link 0
 press SAVE

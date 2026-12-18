@@ -65,6 +65,27 @@ export function nameFrame(name) {
   return [0xf0, 0x7d, 0x44, 0x47, 0x06, ...[...name].map((c) => c.charCodeAt(0)), 0xf7];
 }
 
+const OWN = [0xf0, 0x7d, 0x44, 0x47], own = (b, cmd) => b[b.length - 1] === 0xf7 && [...OWN, cmd].every((v, i) => b[i] === v);
+export const nameRequest = () => [...OWN, 0x0c, 0xf7];     // answered with the edit buffer's NAME
+export const nameIn = (b) => (own(b, 6) && b.length <= 21 ? String.fromCharCode(...b.slice(5, -1)) : null);
+
+// a preset's extras: {on: 1 the arpeggiator + 4 the chords, values: ui/extras.h's settings by number}
+const EXTRAS_N = 28;
+export const IN_USE = 0x7f;                               // in place of a program's number: the extras in use
+export const extrasBytes = ({ on, values }) => [on, ...values.flatMap((v) => [v >> 7, v & 0x7f])];
+export const extrasFrom = (b) => (b.length === 1 + 2 * EXTRAS_N
+  ? { on: b[0], values: Array.from({ length: EXTRAS_N }, (_, i) => (b[1 + 2 * i] << 7) | b[2 + 2 * i]) } : null);
+// those of a program of the bank playing asked for, or put in use; answered with them: {prog, extras: null when none}
+export const extrasRequest = (prog) => [...OWN, 0x0a, prog, 0xf7];
+export const useExtras = (extras) => [...OWN, 0x0a, IN_USE, 1, ...extrasBytes(extras), 0xf7];
+export const extrasIn = (b) => (own(b, 0x0a) && b.length === 9 + 2 * EXTRAS_N
+  ? { prog: b[5], extras: b[6] ? extrasFrom(b.slice(7, -1)) : null } : null);
+// the edit buffer written to a program of the bank playing, with the extras in use (none given), with none (null), or
+// with these; answered with {prog, ok}
+export const writeFrame = (prog, extras) =>
+  [...OWN, 0x0b, prog, ...(extras === undefined ? [] : extras ? [1, ...extrasBytes(extras)] : [0]), 0xf7];
+export const writtenIn = (b) => (own(b, 0x0b) && b.length === 8 ? { prog: b[5], ok: b[6] === 0 } : null);
+
 // a DATA DUMP frame (F0 42 3n 03 40, 51 values, F7): its values, or null
 export function dumpValues(b) {
   if (b.length !== 6 + NPARAM || b[0] !== 0xf0 || b[1] !== 0x42 || (b[2] & 0xf0) !== 0x30 || b[3] !== 0x03 ||

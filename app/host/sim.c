@@ -18,6 +18,8 @@
  *   reboot                start again with what the store and the flash hold
  *   install               the same, as a new firmware build (as after an install)
  *   sysexfile FILE.syx    every SysEx frame in the file, in order (the ROM loader's, the DW-8000's)
+ *   log FILE              from here on, every message for the computer (the replies, what the panel tells) into the file
+ *   objload OBJ FILE      a store object (STORE_*) with the file's bytes; objsave OBJ FILE: its bytes into one
  *   flashpoke OFF HEX     a byte of the ROM loader's flash region set (a torn or damaged ROM)
  *   expectname TEXT       the program's name (the edit buffer's)
  *   expect WHAT N         program (11..88), bank (0..7: A..H), param (panel number), value, page, edited, comparing,
@@ -25,6 +27,8 @@
  *                         loader's last answer), rom_flash (1: playing the ROM in the flash), rom_korg,
  *                         rom_same_as_build (the flash's ROM and the build's data the same), arp_on, arp_note
  *                         (the note the arpeggiator plays, -1 none), arp_ext (following a clock), seq_on,
+ *                         extras (the program's: 0 none, 1 others than those in use, 2 those), bpm, latch,
+ *                         seq_pulses (the first track's; the three, the audio thread's),
  *                         seq_steps (steps played since it started), seq_key (0..11), seq_octave, chord_on,
  *                         chord_key (0 C .. 11 B), chord_type (the audio thread's), mono (STEREO off, as the audio
  *                         thread has it), link (GLOBAL's ABLETON LINK), bank_own (the programs of the bank, as loaded, that are its own
@@ -96,8 +100,15 @@ static struct {
     int len;
 } store_obj[NSTORE];
 static int store_writes;
-static uint8_t sysex_reply[DW_SYSEX_DUMP];
+static uint8_t sysex_reply[DW_SYSEX_MAX];
 static int sysex_reply_len;
+static FILE *sent;                         /* the messages for the computer ("log") */
+
+static void log_message(const uint8_t *m, int n)
+{
+    if (sent && n > 0)
+        fwrite(m, 1, (size_t)n, sent);
+}
 
 static int store_load(int obj, void *dst, uint32_t max)
 {
@@ -144,6 +155,7 @@ static void tell_computer(void)
     uint8_t m[DW_SYSEX_DUMP];
     int r;
     while ((r = dw_app_tx(&app, m)) > 0) {
+        log_message(m, r);
         if (r == 8 && m[4] == 0x41) {
             tx_params++;
             tx_param = m[5];
@@ -238,6 +250,14 @@ static int expect(const char *what, int want, int line)
         got = app.arp.ext;
     else if (!strcmp(what, "seq_on"))
         got = app.seq_on;
+    else if (!strcmp(what, "extras"))
+        got = dw_app_extras(&app);
+    else if (!strcmp(what, "bpm"))
+        got = app.arp.cfg.bpm;
+    else if (!strcmp(what, "latch"))
+        got = app.arp.cfg.latch;
+    else if (!strcmp(what, "seq_pulses"))
+        got = app.seq.cfg.t[0].pulses;
     else if (!strcmp(what, "seq_key"))
         got = app.seq.key;
     else if (!strcmp(what, "seq_octave"))
@@ -311,6 +331,7 @@ static void sysex_frame(const uint8_t *p, uint32_t n)
     int ev, r = rl_sysex(&loader, p, n, out, &ev);
     if (r < 0) {
         sysex_reply_len = dw_app_sysex(&app, p, n, sysex_reply);
+        log_message(sysex_reply, sysex_reply_len);
         return;
     }
     rl_code = out[4];
@@ -341,6 +362,24 @@ static int sysex_file(const char *path, int line)
             in = 0;
         }
     }
+    return 0;
+}
+
+/* a store object's bytes from a file (in OUT_DIR), or into one; 0 done */
+static int object_file(int obj, const char *name, int save)
+{
+    char path[700];
+    FILE *f;
+    size_t n;
+    if (obj < 0 || obj >= NSTORE)
+        return 1;
+    snprintf(path, sizeof path, "%s/%s", out_dir, name);
+    if (!(f = fopen(path, save ? "wb" : "rb")))
+        return 1;
+    n = save ? fwrite(store_obj[obj].data, 1, (size_t)store_obj[obj].len, f) : fread(store_obj[obj].data, 1, 3840, f);
+    if (!save)
+        store_obj[obj].len = (int)n;
+    fclose(f);
     return 0;
 }
 
@@ -457,6 +496,16 @@ int main(int argc, char **argv)
             boot();
         } else if (!strcmp(cmd, "sysexfile")) {
             fails += sysex_file(a, ln);
+        } else if (!strcmp(cmd, "log")) {
+            path_in(path, sizeof path, a);
+            if (sent)
+                fclose(sent);
+            sent = fopen(path, "wb");
+        } else if (!strcmp(cmd, "objload") || !strcmp(cmd, "objsave")) {
+            if (object_file(atoi(a), b, cmd[3] == 's')) {
+                fprintf(stderr, "line %d: %s %s %s\n", ln, cmd, a, b);
+                fails++;
+            }
         } else if (!strcmp(cmd, "flashpoke")) {
             uint32_t off = (uint32_t)strtoul(a, 0, 0);
             if (off < RL_SIZE)
@@ -480,6 +529,8 @@ int main(int argc, char **argv)
         }
     }
     fclose(f);
+    if (sent)
+        fclose(sent);
     printf("%s: %d line(s), %d failure(s)\n", argv[1], ln, fails);
     return fails ? 1 : 0;
 }

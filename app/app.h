@@ -5,6 +5,10 @@
 #include <stdint.h>
 #include "plat.h"
 
+/* the flash erased in windows of about 1 ms with the sound on between them: presets are saved while the sequencer plays */
+#ifndef FM1B_ERASE_SLICED
+#define FM1B_ERASE_SLICED 1
+#endif
 #define APP_NAME "DWGS-8000"
 #define APP_SPLASH_RGB RGB(52, 148, 255)
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */

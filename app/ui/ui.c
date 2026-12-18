@@ -6,7 +6,7 @@
  *         response, the two envelopes, the MG, the delay's taps
  * GRID    every parameter by its panel number, as the DW-8000's printed parameter chart
  * ENV     both envelopes large, with their seven settings
- * GLOBAL  master tune, MIDI channel, velocity curve, key assign, hold, stereo, restore bank, Ableton Link
+ * GLOBAL  master tune, MIDI channel, velocity curve, key assign, hold, stereo, restore bank, Ableton Link, the presets' extras
  * ARP     the arpeggiator: mode, range, tempo (or MIDI clock's), division, gate, latch
  * SEQ     the Euclidean sequencer: four tracks as rows of steps with the playhead, and the clock row
  *
@@ -679,8 +679,8 @@ static void page_env(const dw_app_t *a)
     }
 }
 
-#define GLOBAL_Y 20                            /* GLOBAL's rows: eight of 20 px under the header, then the notes */
-#define GLOBAL_ROW 20
+#define GLOBAL_Y 20                            /* GLOBAL's rows: nine of 18 px under the header, then the notes */
+#define GLOBAL_ROW 18
 #define GLOBAL_INFO_Y (GLOBAL_Y + NGLOBAL * GLOBAL_ROW)
 typedef char global_rows_fit[(GLOBAL_INFO_Y <= 182) ? 1 : -1];
 
@@ -732,7 +732,7 @@ static void link_info(const dw_app_t *a)       /* under GLOBAL's rows while ABLE
 static void page_global(const dw_app_t *a)
 {
     static const char *const NAME[NGLOBAL] = {"MASTER TUNE", "MIDI CHANNEL", "VELOCITY CURVE", "KEY ASSIGN", "HOLD",
-                                              "STEREO", "RESTORE BANK", "ABLETON LINK"};
+                                              "STEREO", "RESTORE BANK", "ABLETON LINK", "PRESET EXTRAS"};
     int i;
     char t[24];
     header(a, "GLOBAL");
@@ -779,16 +779,22 @@ static void page_global(const dw_app_t *a)
         case GLOBAL_LINK:
             link_value(a, t);
             break;
+        case GLOBAL_EXTRAS:
+            dw_strcpy(t, a->set.ignore ? "OFF" : "ON", sizeof t);
+            break;
         default:
             t[0] = (char)('A' + a->restore_bank);
             t[1] = 0;
             break;
         }
-        gfx_text_right(228, y + 2, t, C_ORANGE, 2);
+        gfx_text_right(228, y + 1, t, C_ORANGE, 2);
     }
     if (gfx_band_hits(GLOBAL_INFO_Y, 240 - GLOBAL_INFO_Y)) {
         if (a->global_sel == GLOBAL_LINK) {
             link_info(a);
+        } else if (a->global_sel == GLOBAL_EXTRAS) {
+            gfx_text(10, 184, a->set.ignore ? "PRESETS CHANGE THE SOUND ALONE" : "PRESETS BRING THEIR ARP, SEQ, CHORDS", C_TEXT, 1);
+            gfx_text(10, 194, a->set.ignore ? "ARP, SEQ AND CHORDS STAY AS THEY ARE" : "AND TEMPO, WHEN SAVED WITH THEM", C_TEXT, 1);
         } else {
             gfx_text(10, 184, a->synth->rom->korg ? "ROM   DW-8000 OS + 4 WAVE ROMS" : "ROM   DWGS-8000 OWN WAVES",
                      C_GREY, 1);
@@ -866,7 +872,7 @@ static void page_arp(const dw_app_t *a)
             gfx_text(10, 224, a->msg[1], C_BLUE, 1);
         } else {
             gfx_text(10, 198, "SELECT: ITEM   ALGO: VALUE", C_DIM, 1);
-            gfx_text(10, 212, "ARP AGAIN: OFF   SAVE: KEEP IT", C_DIM, 1);
+            gfx_text(10, 212, "ARP AGAIN: OFF  SAVE: IN THE PRESET", C_DIM, 1);
             gfx_text(10, 226, "KEYS AND MIDI NOTES PLAY IT", C_DIM, 1);
         }
     }
@@ -903,7 +909,7 @@ static void page_chord(const dw_app_t *a)
             gfx_text(10, 172, "ONE KEY, A WHOLE CHORD OF THE SCALE", C_DIM, 1);
             gfx_text(10, 186, "HOLD REC + A KEY: THE KEY", C_DIM, 1);
             gfx_text(10, 200, "SELECT: ITEM   ALGO OR K1-K4: VALUE", C_DIM, 1);
-            gfx_text(10, 214, "REC AGAIN: OFF   SAVE: KEEP IT", C_DIM, 1);
+            gfx_text(10, 214, "REC AGAIN: OFF  SAVE: IN THE PRESET", C_DIM, 1);
             gfx_text(10, 228, "WITH ARP ON IT PLAYS THE CHORDS", C_DIM, 1);
         }
     }

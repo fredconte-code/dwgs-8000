@@ -51,10 +51,12 @@ key 7 0
 press ARP
 wait 2000
 expect voices 0
-# SAVE on its page keeps the settings; chord mode itself starts off
+# SAVE on GLOBAL keeps the settings as the player's own; chord mode itself starts off then (SAVE on its own page is the
+# preset's: tests/extras.mjs)
 press REC
 wait 20
 expect page 6
+press GLO
 press SAVE
 reboot
 wait 100

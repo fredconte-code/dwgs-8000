@@ -213,18 +213,23 @@ static int bank_obj(int b, int h) { return b < 2 ? STORE_BANK_A0 + 2 * b + h : S
 static struct {
     uint32_t magic;
     dw_program_t p[HALF];
+    uint8_t extras[HALF][PX_BYTES];        /* stored when a program has any: without them, as every firmware before */
 } half_buf;
+#define HALF_SOUNDS __builtin_offsetof(__typeof__(half_buf), extras)
+typedef char half_fits_an_object[sizeof half_buf <= 3840u ? 1 : -1];
 
 static int bank_half_load(dw_app_t *a, int b, int h)
 {
-    int i;
-    if (!a->store.load || a->store.load(bank_obj(b, h), &half_buf, sizeof half_buf) != (int)sizeof half_buf
-        || half_buf.magic != BANK_MAGIC)
+    int i, n;
+    memset(&half_buf, 0, sizeof half_buf);
+    n = a->store.load ? a->store.load(bank_obj(b, h), &half_buf, sizeof half_buf) : -1;
+    if ((n != (int)sizeof half_buf && n != (int)HALF_SOUNDS) || half_buf.magic != BANK_MAGIC)
         return -1;
     for (i = 0; i < HALF; i++)
         if (!dw_program_valid(&half_buf.p[i]))
             return -1;
     memcpy(&a->bank[h * HALF], half_buf.p, sizeof half_buf.p);
+    memcpy(a->extras[h * HALF], half_buf.extras, sizeof half_buf.extras);
     return 0;
 }
 
@@ -232,6 +237,7 @@ static int bank_half_load(dw_app_t *a, int b, int h)
 static void bank_load(dw_app_t *a, int b)
 {
     bank_defaults(a, b);
+    memset(a->extras, 0, sizeof a->extras);
     bank_half_load(a, b, 0);
     bank_half_load(a, b, 1);
     a->bank_loaded = b;
@@ -239,9 +245,14 @@ static void bank_load(dw_app_t *a, int b)
 
 static int bank_half_save(dw_app_t *a, int h)  /* of the bank in RAM */
 {
+    uint32_t i, n = HALF_SOUNDS;
     half_buf.magic = BANK_MAGIC;
     memcpy(half_buf.p, &a->bank[h * HALF], sizeof half_buf.p);
-    return a->store.save ? a->store.save(bank_obj(a->bank_loaded, h), &half_buf, sizeof half_buf) : -1;
+    memcpy(half_buf.extras, a->extras[h * HALF], sizeof half_buf.extras);
+    for (i = 0; i < HALF; i++)
+        if (half_buf.extras[i][0])
+            n = sizeof half_buf;
+    return a->store.save ? a->store.save(bank_obj(a->bank_loaded, h), &half_buf, n) : -1;
 }
 
 /* a bank back to what the build gives (the factory bank, the own bank, or the init program): its halves in the store
@@ -270,16 +281,36 @@ static void settings_defaults(dw_settings_t *s)
     chord_defaults(&s->chord);
 }
 
-/* the settings; those saved before `wifi` was added are taken too, no network kept, and those before `build`, their
- * build 0 */
+/* the extras in use, and others in their place (the audio thread told what changes) */
+static px_set_t extras_now(const dw_app_t *a)
+{
+    px_set_t s;
+    s.arp = a->set.arp;
+    s.seq = a->set.seq;
+    s.chord = a->set.chord;
+    s.on = (uint8_t)((a->arp_on ? PX_ARP : 0) | (a->chord_on ? PX_CHORD : 0));
+    return s;
+}
+
+static void set_extras(dw_settings_t *to, const px_set_t *s)
+{
+    to->arp = s->arp;
+    to->seq = s->seq;
+    to->chord = s->chord;
+}
+
+#define SETTINGS_BEFORE_IGNORE ((int)__builtin_offsetof(dw_settings_t, ignore))
+
+/* the settings; those saved before `ignore` was added are taken too, those before `wifi`, no network kept, and those
+ * before `build`, their build 0 */
 static int settings_load(dw_app_t *a)          /* 1 loaded, 0 the defaults */
 {
     dw_settings_t *s = &a->set;
     int n;
     memset(s, 0, sizeof *s);
     n = a->store.load ? a->store.load(STORE_SETTINGS, s, sizeof *s) : -1;
-    if ((n != (int)sizeof *s && n != (int)__builtin_offsetof(dw_settings_t, wifi)
-         && n != (int)__builtin_offsetof(dw_settings_t, build)) || s->magic != SETTINGS_MAGIC || s->link > 1
+    if ((n != (int)sizeof *s && n != SETTINGS_BEFORE_IGNORE && n != (int)__builtin_offsetof(dw_settings_t, wifi)
+         && n != (int)__builtin_offsetof(dw_settings_t, build)) || s->magic != SETTINGS_MAGIC || s->link > 1 || s->ignore > 1
         || s->tune < -31 || s->tune > 31 || s->midi_ch > 16 || s->velocity < -5 || s->velocity > 5 || s->bank >= DW_BANKS
         || s->prog >= DW_PROGRAMS || s->octave < -2 || s->octave > 2 || !arp_cfg_valid(&s->arp)
         || !seq_cfg_valid(&s->seq)) {
@@ -291,23 +322,39 @@ static int settings_load(dw_app_t *a)          /* 1 loaded, 0 the defaults */
     return 1;
 }
 
-static int settings_save(dw_app_t *a) { return a->store.save ? a->store.save(STORE_SETTINGS, &a->set, sizeof a->set) : -1; }
-/* the Wi-Fi record into the settings as they were saved (the rest unchanged until SAVE stores it); none saved yet, or
- * from before `wifi`: the settings as they are */
+static dw_settings_t to_store;
+
+static int settings_put(dw_app_t *a)           /* to_store */
+{
+    return a->store.save ? a->store.save(STORE_SETTINGS, &to_store,
+                                         to_store.ignore ? sizeof to_store : (uint32_t)SETTINGS_BEFORE_IGNORE) : -1;
+}
+
+static int settings_save(dw_app_t *a)          /* with the player's own extras, not a preset's in use */
+{
+    const px_set_t now = extras_now(a);
+    to_store = a->set;
+    set_extras(&to_store, px_own(&a->use, &now));
+    return settings_put(a);
+}
+
 void dw_app_load(dw_app_t *a, uint32_t permille)
 {
     if (permille > a->load_peak)
         a->load_peak = permille;
 }
 
+/* the Wi-Fi record into the settings as they were saved (the rest unchanged until SAVE stores it); none saved yet, or
+ * from before `wifi`: the settings as they are */
 int dw_app_save_wifi(dw_app_t *a)
 {
-    static dw_settings_t saved;
-    int n = a->store.load ? a->store.load(STORE_SETTINGS, &saved, sizeof saved) : -1;
-    if (n != (int)sizeof saved || saved.magic != SETTINGS_MAGIC)
+    int n;
+    memset(&to_store, 0, sizeof to_store);
+    n = a->store.load ? a->store.load(STORE_SETTINGS, &to_store, sizeof to_store) : -1;
+    if ((n != (int)sizeof to_store && n != SETTINGS_BEFORE_IGNORE) || to_store.magic != SETTINGS_MAGIC)
         return settings_save(a);
-    memcpy(saved.wifi, a->set.wifi, sizeof saved.wifi);
-    return a->store.save ? a->store.save(STORE_SETTINGS, &saved, sizeof saved) : -1;
+    memcpy(to_store.wifi, a->set.wifi, sizeof to_store.wifi);
+    return settings_put(a);
 }
 
 /* ------------------------------------------------------------------ program --- */
@@ -317,6 +364,79 @@ void dw_app_say(dw_app_t *a, const char *l1, const char *l2)
     dw_strcpy(a->msg[1], l2 ? l2 : "", sizeof a->msg[1]);
     a->msg_until = a->now + SAY_MS;
     a->dirty = 1;
+}
+
+static void release_keys(dw_app_t *a)
+{
+    int k;
+    for (k = 0; k < NKEY; k++)
+        if (a->keys >> k & 1u)
+            push(a, CMD_NOTE_OFF, a->key_note[k], 0, 0);
+    a->keys = 0;
+}
+
+static void push_extra(dw_app_t *a, int f, int v)      /* a setting by PX_*'s number: its rows' order on the pages */
+{
+    if (f < PX_TRACK)
+        push(a, CMD_ARP_CFG, ARPF_MODE + f, v, 0);
+    else if (f < PX_SEQ_DIV)
+        push(a, CMD_SEQ_CFG, f - PX_TRACK, v, 0);
+    else if (f < PX_KEY)
+        push(a, CMD_SEQ_CFG, SEQ_TRACKS * NSEQF + SEQC_DIV + f - PX_SEQ_DIV, v, 0);
+    else
+        push(a, CMD_CHORD_CFG, CHORDF_KEY + f - PX_KEY, v, 0);
+}
+
+static void extras_put(dw_app_t *a, const px_set_t *s)   /* in use from now on; the sequencer plays on, or waits for PLAY */
+{
+    const px_set_t now = extras_now(a);
+    const int turned = now.on ^ s->on;
+    int f;
+    if (px_same(&now, s))
+        return;
+    if (turned) {                                  /* what sounds now ends first: no note left on either side */
+        release_keys(a);
+        push(a, CMD_ALL_OFF, 0, 0, 0);
+    }
+    set_extras(&a->set, s);
+    for (f = 0; f < PX_NFIELD; f++)
+        if (px_get(&now, f) != px_get(s, f))
+            push_extra(a, f, px_get(s, f));
+    a->arp_on = (s->on & PX_ARP) != 0;
+    a->chord_on = (s->on & PX_CHORD) != 0;
+    if (turned & PX_ARP)
+        push(a, CMD_ARP_ON, a->arp_on, 0, 0);
+    if (turned & PX_CHORD)
+        push(a, CMD_CHORD_ON, a->chord_on, 0, 0);
+    a->dirty = 1;
+}
+
+static void extras_recall(dw_app_t *a)         /* the program playing: its extras, or the player's own */
+{
+    px_set_t live = extras_now(a), preset;
+    px_arrive(&a->use, !a->set.ignore && px_unpack(a->extras[a->prog], &preset) ? &preset : 0, &live);
+    extras_put(a, &live);
+}
+
+static void extras_ignore(dw_app_t *a, int on)
+{
+    if (a->set.ignore == on)
+        return;
+    a->set.ignore = (uint8_t)on;
+    if (on) {
+        px_set_t live = extras_now(a);
+        px_leave(&a->use, &live);
+        extras_put(a, &live);
+    } else {
+        extras_recall(a);
+    }
+}
+
+int dw_app_extras(const dw_app_t *a)
+{
+    const px_set_t now = extras_now(a);
+    px_set_t s;
+    return !px_unpack(a->extras[a->prog], &s) ? 0 : px_same(&s, &now) ? 2 : 1;
 }
 
 void dw_app_load_program(dw_app_t *a, int bank, int prog)
@@ -331,6 +451,7 @@ void dw_app_load_program(dw_app_t *a, int bank, int prog)
     a->set.bank = (uint8_t)a->bank_sel;
     a->set.prog = (uint8_t)a->prog;
     push_program(a, &a->edit);
+    extras_recall(a);
     a->prog_shown_until = a->now + 1500u;
     a->dirty = 1;
 }
@@ -378,10 +499,31 @@ void dw_app_set_param(dw_app_t *a, int param, int value)
     a->dirty = 1;
 }
 
-static int write_program(dw_app_t *a)          /* 0 written */
+/* the edit buffer to program `prog` of the bank playing, which plays then, with the extras as `extras` says (*given:
+ * WRITE_THESE's); 0 written */
+enum { WRITE_SOUND, WRITE_IN_USE, WRITE_NONE, WRITE_THESE };
+static int write_program(dw_app_t *a, int prog, int extras, const px_set_t *given)
 {
     char t[24] = "WRITTEN ";
-    int n = dw_program_number(a->prog);
+    int n = dw_program_number(prog), from = a->prog;
+    uint8_t *x = a->extras[prog];
+    compare_off(a);
+    a->prog = prog;
+    a->set.prog = (uint8_t)prog;
+    if (extras == WRITE_IN_USE && a->set.ignore) {     /* (ignored: those the program playing has go along) */
+        if (from != prog)
+            memcpy(x, a->extras[from], PX_BYTES);
+    } else if (extras == WRITE_IN_USE) {
+        const px_set_t now = extras_now(a);
+        px_pack(x, &now);
+        px_taken(&a->use);
+    } else if (extras == WRITE_THESE) {
+        px_pack(x, given);
+    } else if (extras == WRITE_NONE || memcmp(a->bank[prog].p, a->edit.p, DW_NPARAM) != 0) {
+        memset(x, 0, PX_BYTES);                /* (another sound, from what knows nothing of them) */
+    }
+    if (extras == WRITE_NONE || extras == WRITE_THESE || (extras == WRITE_SOUND && from != prog))
+        extras_recall(a);
     a->bank[a->prog] = a->edit;
     a->stored = a->edit;
     a->edited = 0;
@@ -399,15 +541,6 @@ static int write_program(dw_app_t *a)          /* 0 written */
 }
 
 /* ------------------------------------------------------------------ controls --- */
-static void release_keys(dw_app_t *a)
-{
-    int k;
-    for (k = 0; k < NKEY; k++)
-        if (a->keys >> k & 1u)
-            push(a, CMD_NOTE_OFF, a->key_note[k], 0, 0);
-    a->keys = 0;
-}
-
 static void global_change(dw_app_t *a, int delta)
 {
     switch (a->global_sel) {
@@ -415,7 +548,6 @@ static void global_change(dw_app_t *a, int delta)
         int t = a->set.tune + delta;
         a->set.tune = (int8_t)(t < -31 ? -31 : t > 31 ? 31 : t);
         push(a, CMD_TUNE, a->set.tune + 31, 0, 0);
-    push(a, CMD_MONO, a->set.mono, 0, 0);
         break;
     }
     case GLOBAL_MIDI_CH: {
@@ -436,6 +568,7 @@ static void global_change(dw_app_t *a, int delta)
         push(a, CMD_MONO, a->set.mono, 0, 0);
         break;
     case GLOBAL_LINK: a->set.link = delta > 0; break;   /* ALGO up on, down off (app.c starts the Wi-Fi) */
+    case GLOBAL_EXTRAS: extras_ignore(a, delta < 0); break;   /* ALGO up on, down off */
     case GLOBAL_RESTORE:                           /* ALGO: the bank, A .. H */
         a->restore_bank += delta;
         a->restore_bank = a->restore_bank < 0 ? 0 : a->restore_bank >= DW_BANKS ? DW_BANKS - 1 : a->restore_bank;
@@ -722,11 +855,11 @@ void dw_app_button(dw_app_t *a, int btn, int down)
                 dw_app_say(a, t, "SAVE AGAIN");
                 a->msg_until = a->now + WRITE_WINDOW_MS;
             }
-        } else if (a->page == PAGE_GLOBAL || a->page == PAGE_ARP || a->page == PAGE_SEQ || a->page == PAGE_CHORD) {
+        } else if (a->page == PAGE_GLOBAL) {
             int ok = settings_save(a) == 0;
             dw_app_say(a, ok ? "SETTINGS" : "SAVE", ok ? "SAVED" : "FAILED");
         } else if (a->write_armed && a->now - a->write_armed < WRITE_WINDOW_MS) {
-            write_program(a);
+            write_program(a, a->prog, WRITE_IN_USE, 0);
         } else {
             int n = dw_program_number(a->prog);
             a->write_armed = a->now ? a->now : 1;
@@ -834,6 +967,83 @@ static int sysex_short(uint8_t *out, int ch, int code)
     return 6;
 }
 
+static int own_head(uint8_t *out, int cmd)
+{
+    out[0] = 0xF0;
+    out[1] = 0x7D;
+    out[2] = 0x44;
+    out[3] = 0x47;
+    out[4] = (uint8_t)cmd;
+    return 5;
+}
+
+#define EXTRAS_BYTES (2u + 2u * PX_NFIELD)     /* 01 ON VALUE(2) .. */
+static int extras_in(const uint8_t *p, px_set_t *s)
+{
+    int f;
+    if (p[0] != 1 || p[1] & ~(PX_ARP | PX_CHORD))
+        return 0;
+    px_defaults(s);
+    s->on = p[1];
+    for (f = 0; f < PX_NFIELD; f++)
+        if (!px_set(s, f, p[2 + 2 * f] << 7 | p[3 + 2 * f]))
+            return 0;
+    return 1;
+}
+
+static int extras_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)   /* 0A */
+{
+    px_set_t s = extras_now(a);
+    int i = own_head(out, 0x0A), f, has = 1;
+    if (n == 5 + EXTRAS_BYTES && p[4] == DW_IN_USE) {
+        if (!extras_in(p + 5, &s))
+            return 0;
+        extras_put(a, &s);
+        px_taken(&a->use);
+    } else if (n != 5 || (p[4] >= DW_PROGRAMS && p[4] != DW_IN_USE)) {
+        return -1;
+    } else if (p[4] != DW_IN_USE) {
+        has = px_unpack(a->extras[p[4]], &s);
+    }
+    out[i++] = p[4];
+    out[i++] = (uint8_t)has;
+    out[i++] = has ? s.on : 0;
+    for (f = 0; f < PX_NFIELD; f++) {
+        const int v = has ? px_get(&s, f) : 0;
+        out[i++] = (uint8_t)(v >> 7);
+        out[i++] = (uint8_t)(v & 0x7F);
+    }
+    out[i++] = 0xF7;
+    return i;
+}
+
+static int write_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)   /* 0B */
+{
+    px_set_t s;
+    int i = own_head(out, 0x0B), how = WRITE_IN_USE;
+    if (n < 5 || p[4] >= DW_PROGRAMS)
+        return -1;
+    if (n == 6 && p[5] == 0)
+        how = WRITE_NONE;
+    else if (n == 5 + EXTRAS_BYTES && extras_in(p + 5, &s))
+        how = WRITE_THESE;
+    else if (n != 5)
+        return -1;
+    out[i++] = p[4];
+    out[i++] = write_program(a, p[4], how, &s) != 0;
+    out[i++] = 0xF7;
+    return i;
+}
+
+static int name_out(const dw_app_t *a, uint8_t *out)   /* 0C */
+{
+    int i = own_head(out, 0x06), k;
+    for (k = 0; k < 15 && a->edit.name[k]; k++)
+        out[i++] = (uint8_t)a->edit.name[k];
+    out[i++] = 0xF7;
+    return i;
+}
+
 int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
 {
     int ch, i;
@@ -849,15 +1059,14 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
         a->dirty = 1;
         return 0;
     }
+    if (n >= 4 && p[0] == 0x7D && p[1] == 0x44 && p[2] == 0x47 && p[3] >= 0x0A && p[3] <= 0x0C)
+        return p[3] == 0x0A ? extras_sysex(a, p, n, out) : p[3] == 0x0B ? write_sysex(a, p, n, out)
+               : n == 4     ? name_out(a, out) : -1;
     if (n == 4 && p[0] == 0x7D && p[1] == 0x44 && p[2] == 0x47 && p[3] == 0x09) {   /* our own: the render's load */
         uint32_t peak = a->load_peak;
         a->load_peak = 0;
         peak = peak > 0x3FFFu ? 0x3FFFu : peak;
-        out[0] = 0xF0;
-        out[1] = 0x7D;
-        out[2] = 0x44;
-        out[3] = 0x47;
-        out[4] = 0x09;
+        own_head(out, 0x09);
         out[5] = (uint8_t)(peak & 0x7F);
         out[6] = (uint8_t)(peak >> 7);
         out[7] = (uint8_t)(a->load_avg > 127u ? 127u : a->load_avg);
@@ -911,10 +1120,7 @@ int dw_app_sysex(dw_app_t *a, const uint8_t *p, uint32_t n, uint8_t *out)
     case 0x11:                                     /* WRITE REQUEST: the edit buffer to a program of this bank */
         if (n != 5 || p[4] >= DW_PROGRAMS)
             return -1;
-        compare_off(a);
-        a->prog = p[4];
-        a->set.prog = (uint8_t)a->prog;
-        return sysex_short(out, ch, write_program(a) == 0 ? 0x21 : 0x22);
+        return sysex_short(out, ch, write_program(a, p[4], WRITE_SOUND, 0) == 0 ? 0x21 : 0x22);
     default:
         return -1;
     }
@@ -1035,12 +1241,17 @@ void dw_app_init(dw_app_t *a, dw_synth_t *synth, const dw_store_t *store, uint32
     a->arp.cfg = a->set.arp;
     seq_init(&a->seq, seq_emit, seq_tick, a);
     a->seq.cfg = a->set.seq;
+    a->mono_audio = a->set.mono;
     a->bank_loaded = -1;                           /* (dw_app_load_program loads it) */
     if (a->set.build != build) {                   /* a new firmware: A11, and the build kept for the next start */
         a->set.build = build;
         a->set.bank = a->set.prog = 0;
         if (loaded)                                /* (none saved yet: A11 anyway, nothing to write) */
             settings_save(a);
+    }
+    {
+        const px_set_t own = extras_now(a);        /* (the program's own come with it, below) */
+        px_use_init(&a->use, &own);
     }
     a->param = HOME_PARAM;
     push(a, CMD_TUNE, a->set.tune + 31, 0, 0);

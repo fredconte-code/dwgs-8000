@@ -1,10 +1,13 @@
 // Copyright (c) 2026 Conte Audio Lab
 // DWGS-8000's page: the editor (the DW-8000's SysEx: data dumps, parameter changes, write requests), the ROM loader
-// (romsysex.mjs), the presets and the Wi-Fi network for Ableton Link (wifi.mjs), over Web MIDI to the FM-1.
+// (romsysex.mjs), the presets (their files: calpreset.mjs) and the Wi-Fi network for Ableton Link (wifi.mjs), over Web
+// MIDI to the FM-1.
+import * as C from "./calpreset.mjs";
 import * as R from "./romsysex.mjs";
 import * as W from "./wifi.mjs";
-import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, dumpsIn, isVoiceMessage, programNumber,
-  paramChangeIn, programChangeIn, bankSelectIn, selectProgram, nameFrame, BANKS } from "./params.mjs";
+import { PARAMS, NPARAM, SECTIONS, byPanel, valueText, sx, dumpValues, isVoiceMessage, programNumber, paramChangeIn,
+  programChangeIn, bankSelectIn, selectProgram, nameFrame, nameRequest, nameIn, IN_USE, extrasRequest, extrasIn, useExtras, writeFrame,
+  writtenIn, BANKS } from "./params.mjs";
 import { decodeTape, wavSamples } from "./tape.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -18,6 +21,7 @@ const state = {
   sel: IDX("VCF", "CUTOFF"),
   bank: 0, prog: 0, comparing: false,
   rom: { os: null, chips: [null, null, null, null] },
+  extras: false,                                  // the firmware keeps the presets' extras (1.2.0 and later)
 };
 
 /* ---------------------------------------------------------------- MIDI --- */
@@ -157,6 +161,9 @@ async function hello() {
     link("off", "No DWGS-8000 found: plug the FM-1 in over USB, with DWGS-8000 installed");
     return;
   }
+  const known = expect(extrasIn, 1000);
+  send(extrasRequest(IN_USE));
+  state.extras = (await known) !== null;
   link("on", st.arg === 0 ? "DWGS-8000 connected · own waves (no DW-8000 ROMs loaded)" : "DWGS-8000 connected");
   sync();
 }
@@ -390,15 +397,27 @@ function setCompare(on) {
   if (midi.output && state.stored) send(sx.dataLoad(CH, on ? state.stored : state.values));
 }
 
+// the edit buffer into a program of the bank playing: with the extras in use (none given), with none (null) or with these;
+// soundAlone: by the DW-8000's own request, all that a firmware before 1.2.0 knows. Resolves with whether it was written
+async function store(prog, extras, soundAlone = !state.extras) {
+  if (soundAlone) {
+    const answer = expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
+    send(sx.writeRequest(CH, prog));
+    return (await answer) === 0x21;
+  }
+  const answer = expect(writtenIn);
+  send(writeFrame(prog, extras));
+  return (await answer)?.ok === true;
+}
+
 async function write() {
   if (!midi.output) return;
   setCompare(false);
-  send(sx.writeRequest(CH, state.prog));
-  const r = await expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
+  const ok = await store(state.prog);
   $("write").setAttribute("aria-pressed", "true");
   setTimeout(() => $("write").setAttribute("aria-pressed", "false"), 600);
-  if (r === 0x21) state.stored = state.values.slice();
-  link(r === 0x21 ? "on" : "warn", r === 0x21 ? `Written to ${BANKS[state.bank]}${programNumber(state.prog)}` : "Write failed");
+  if (ok) state.stored = state.values.slice();
+  link(ok ? "on" : "warn", ok ? `Written to ${BANKS[state.bank]}${programNumber(state.prog)}${state.extras ? ": the sound and the extras" : ""}` : "Write failed");
 }
 
 /* ---------------------------------------------------------------- the ROMs --- */
@@ -526,11 +545,11 @@ function status(id, text, kind = "") {
 }
 
 /* ---------------------------------------------------------------- presets --- */
-let syxDumps = [];
+let picked = { synth: null, presets: [] };       // the file to send (calpreset.mjs): {values, name, extras} each
 
-// a .syx of data dumps, or a tape dump (.wav) of a whole bank
+// a .calpreset, a .syx of data dumps, or a tape dump (.wav) of a whole bank
 async function readPresets(f) {
-  syxDumps = [];
+  picked = { synth: null, presets: [] };
   status("syx-status", "");
   if (f) {
     try {
@@ -538,41 +557,48 @@ async function readPresets(f) {
       if (/\.wav$/i.test(f.name)) {
         status("syx-status", "Reading the tape…");
         const { samples, rate } = wavSamples(bytes);
-        syxDumps = decodeTape(samples, rate, PARAMS.map((p) => p.max));
+        picked.presets = decodeTape(samples, rate, PARAMS.map((p) => p.max)).map((values) => ({ values, name: null, extras: null }));
         status("syx-status", "Tape read: 64 programs", "ok");
       } else {
-        syxDumps = dumpsIn(bytes);
-        if (!syxDumps.length) throw new Error("no DW-8000 programs in this file");
+        const file = C.read(bytes);
+        if (file.synth !== null && file.synth !== C.SYNTH) throw new Error(`a file for the ${file.synth}, not for DWGS-8000`);
+        if (file.newer) throw new Error("made by a newer version of this page: reload it");
+        if (!file.presets.length) throw new Error("no DW-8000 programs in this file");
+        picked = file;
       }
     } catch (e) {
       status("syx-status", e.message, "bad");
     }
   }
-  $("syx-name").textContent = f ? `${f.name}: ${syxDumps.length} program${syxDumps.length === 1 ? "" : "s"}` : "Pick a .syx or a tape .wav";
-  $("syx-send").disabled = syxDumps.length === 0;
+  const n = picked.presets.length, extras = picked.presets.filter((p) => p.extras).length;
+  $("syx-name").textContent = f ? `${f.name}: ${n} program${n === 1 ? "" : "s"}${extras ? `, ${n === 1 ? "" : `${extras} `}with extras` : ""}` : "Pick a .calpreset, a .syx or a tape .wav";
+  $("syx-send").disabled = n === 0;
 }
+
+const extrasLeft = () => (!state.extras && picked.presets.some((p) => p.extras) ? "; the extras need DWGS-8000 1.2.0 or later on the FM-1" : "");
 
 async function sendPresets() {
   if (!midi.output) { status("syx-status", "Connect the FM-1 first", "bad"); return; }
-  if (syxDumps.length === 1) {
-    send(sx.dataLoad(CH, syxDumps[0]));
-    status("syx-status", "Sent to the edit buffer", "ok");
+  const load = ({ values, name }) => { send(sx.dataLoad(CH, values)); if (name) send(nameFrame(name)); };
+  if (picked.presets.length === 1) {
+    const [one] = picked.presets;
+    load(one);
+    if (one.extras && state.extras) send(useExtras(one.extras));
+    status("syx-status", `Sent to the edit buffer${extrasLeft()}`, "ok");
     sync();
     return;
   }
-  const bank = +$("syx-bank").value, n = Math.min(64, syxDumps.length);
+  const bank = +$("syx-bank").value, presets = picked.presets.slice(0, 64);
   busy = true;
   try {
-    for (let i = 0; i < n; i++) {
+    for (const [i, p] of presets.entries()) {
       for (const m of selectProgram(CH, bank, i)) send(m);
       await sleep(60);
-      send(sx.dataLoad(CH, syxDumps[i]));
-      send(sx.writeRequest(CH, i));
-      const r = await expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
-      if (r !== 0x21) throw new Error(`program ${programNumber(i)} not written`);
+      load(p);                                    // (a .syx says nothing of the extras: the sounds alone)
+      if (!(await store(i, p.extras, !state.extras || picked.synth === null))) throw new Error(`program ${programNumber(i)} not written`);
       status("syx-status", `Writing ${BANKS[bank]}${programNumber(i)}…`);
     }
-    status("syx-status", `${n} programs written to bank ${BANKS[bank]}`, "ok");
+    status("syx-status", `${presets.length} programs written to bank ${BANKS[bank]}${extrasLeft()}`, "ok");
   } catch (e) {
     status("syx-status", e.message, "bad");
   } finally {
@@ -581,30 +607,58 @@ async function sendPresets() {
   }
 }
 
-async function backup() {
+// what the FM-1 answers `request` with, asked twice before giving up
+async function ask(request, match) {
+  for (let tries = 0; tries < 2; tries++) {
+    const answer = expect(match, 1500);
+    send(request);
+    const got = await answer;
+    if (got !== null) return got;
+  }
+  throw new Error("no answer from the FM-1");
+}
+
+// the edit buffer as a preset, with the extras in use or a program's
+async function presetNow(withExtras, prog = IN_USE) {
+  const values = await ask(sx.dumpRequest(CH), dumpValues);
+  if (!withExtras) return { values, name: null, extras: null };
+  return { values, name: await ask(nameRequest(), nameIn), extras: (await ask(extrasRequest(prog), (b) => (extrasIn(b)?.prog === prog ? extrasIn(b) : null))).extras };
+}
+
+function download(bytes, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([Uint8Array.from(bytes)], { type: "application/octet-stream" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// the program playing, as it is now, or a bank, program by program; kind: the file's extension
+async function saveFile(kind) {
   if (!midi.output) { status("bak-status", "Connect the FM-1 first", "bad"); return; }
-  const bank = +$("bak-bank").value, frames = [];
+  const withExtras = kind === "calpreset", what = $("bak-what").value;
+  if (withExtras && !state.extras) { status("bak-status", "The extras need DWGS-8000 1.2.0 or later on the FM-1: save the sound alone", "bad"); return; }
+  const presets = [], bank = +what;
   busy = true;
   try {
-    for (let i = 0; i < 64; i++) {
-      for (const m of selectProgram(CH, bank, i)) send(m);
-      await sleep(80);
-      send(sx.dumpRequest(CH));
-      const v = await expect((b) => dumpValues(b), 1500);
-      if (!v) throw new Error(`program ${programNumber(i)} did not answer`);
-      frames.push(...sx.dataLoad(CH, v));
-      status("bak-status", `Reading ${BANKS[bank]}${programNumber(i)}…`);
+    if (what === "now") {
+      presets.push(await presetNow(withExtras));
+    } else {
+      for (let i = 0; i < 64; i++) {
+        for (const m of selectProgram(CH, bank, i)) send(m);
+        await sleep(80);
+        presets.push(await presetNow(withExtras, i));
+        status("bak-status", `Reading ${BANKS[bank]}${programNumber(i)}…`);
+      }
     }
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([Uint8Array.from(frames)], { type: "application/octet-stream" }));
-    a.download = `dwgs-8000-bank-${BANKS[bank].toLowerCase()}.syx`;
-    a.click();
-    status("bak-status", `Bank ${BANKS[bank]} saved`, "ok");
+    const label = what === "now" ? `${BANKS[state.bank]}${programNumber(state.prog)}` : `bank-${BANKS[bank]}`;
+    download(C[kind](presets), `dwgs-8000-${label.toLowerCase()}.${kind}`);
+    status("bak-status", what === "now" ? `${label} saved` : `Bank ${BANKS[bank]} saved`, "ok");
   } catch (e) {
     status("bak-status", e.message, "bad");
   } finally {
     busy = false;
-    choose(bank, state.prog);
+    if (what !== "now") choose(bank, state.prog);
   }
 }
 
@@ -669,9 +723,7 @@ async function installKit() {
       await sleep(60);
       send(sx.dataLoad(CH, p.values));          // a data load keeps the edit buffer's name: the NAME frame sets it
       send(nameFrame(p.name));
-      send(sx.writeRequest(CH, i));
-      const r = await expect((b) => (b.length === 6 && b[1] === 0x42 && (b[4] === 0x21 || b[4] === 0x22) ? b[4] : null));
-      if (r !== 0x21) throw new Error(`${BANKS[bank]}${programNumber(i)} not written`);
+      if (!(await store(i, null))) throw new Error(`${BANKS[bank]}${programNumber(i)} not written`);
       status("kit-status", `Writing ${BANKS[bank]}${programNumber(i)}…`);
     }
     status("kit-status", `${title} installed in bank ${BANKS[bank]}`, "ok");
@@ -835,7 +887,8 @@ function wire() {
   $("rom-remove").onclick = removeRoms;
   $("syx-file").onchange = (e) => readPresets(e.target.files[0]);
   $("syx-send").onclick = sendPresets;
-  $("bak-go").onclick = backup;
+  $("bak-all").onclick = () => saveFile("calpreset");
+  $("bak-sound").onclick = () => saveFile("syx");
   $("kit-go").onclick = installKit;
   $("wifi-refresh").onclick = wifiRefresh;
   $("wifi-scan").onclick = wifiScan;

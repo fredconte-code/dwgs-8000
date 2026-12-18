@@ -232,7 +232,7 @@ static int loader_sysex(const uint8_t *p, uint32_t n)
 
 int app_sysex(const uint8_t *p, uint32_t n)      /* main loop */
 {
-    uint8_t reply[DW_SYSEX_DUMP];
+    uint8_t reply[DW_SYSEX_MAX];
     int r;
     if (loader_sysex(p, n))
         return 1;

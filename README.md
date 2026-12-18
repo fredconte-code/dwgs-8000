@@ -21,11 +21,13 @@ Lab.
   F DARKWAVE, G HOUSE and H STUDIO.
 - **Made to play**: an arpeggiator, a four-track Euclidean sequencer, chord mode (one key, a whole chord in the key
   you set), a stereo delay, velocity and aftertouch, MIDI over USB and Bluetooth.
+- **Each program keeps its performance**: the arpeggiator, the sequencer, the chords and the tempo are saved with the
+  sound and come back with it.
 - **Ableton Link over Wi-Fi**: the arpeggiator and the sequencer on the session's tempo and beat, started and stopped
   with it, next to Live or any Link app on the same network.
 - **A page for it**, <https://fredconte-code.github.io/dwgs-8000/>: an editor that follows the panel as you play,
-  the banks to install, presets (`.syx` and DW-8000 tape dumps) in and out, the ROM loader and the Wi-Fi network
-  for Link.
+  the banks to install, presets in and out (`.calpreset` with their extras, `.syx`, DW-8000 tape dumps), the ROM loader
+  and the Wi-Fi network for Link.
 
 ## Install
 
@@ -37,6 +39,8 @@ Lab.
    five ROM images (the OS ROM and the four wave ROMs) on the ROMs tab and press Load.
 
 Installing another firmware erases the loaded ROMs and the programs you wrote: back your banks up on the page first.
+Updating from an older DWGS-8000 keeps your banks and settings. Going back does not keep every one: 1.1.1 and older do not
+recognise a bank saved with extras (below) and show the built-in programs in its place.
 
 ## On the FM-1
 
@@ -49,14 +53,24 @@ Installing another firmware erases the loaded ROMs and the programs you wrote: b
 | K1 K2 K3 K4 | Cutoff, resonance, VCF EG intensity, delay level |
 | HOME / EDIT / ENV | The readouts, the parameter chart, the envelopes; EDIT held: COMPARE |
 | LFO / FX | The MG and the delay parameters |
-| SAVE | WRITE: twice within 3 s |
+| SAVE | WRITE: twice within 3 s, the sound and its extras (below). On GLO, the settings |
 | ARP / SEQ / PLAY | The arpeggiator; the sequencer's page; start and stop the sequencer |
 | REC | Chord mode; held, a key sets the key |
-| GLO | Tune, MIDI channel, velocity curve, key assign, hold, stereo, restore bank, Ableton Link |
+| GLO | Tune, MIDI channel, velocity curve, key assign, hold, stereo, restore bank, Ableton Link, preset extras |
 
 MIDI follows the DW-8000's implementation (notes, bend, mod wheels, volume, hold, portamento, aftertouch, bank select
 and program change, its SysEx) and the arpeggiator and sequencer follow MIDI clock. Every control, parameter and
 message is in [app/README.md](app/README.md).
+
+## The presets' extras
+
+SAVE keeps the arpeggiator, the sequencer, the chords and the tempo with the program, from any page but GLO. Choose the
+program again and they are back: the arpeggiator and the chords on if they were, the sequence waiting for PLAY, or taking
+over from the one that plays. A program saved without them plays with your own settings, the ones SAVE on GLO keeps. Under
+Link or a MIDI clock the tempo is theirs. GLO: PRESET EXTRAS off leaves them all aside.
+
+On the page, Presets saves the program playing or a whole bank to your computer: `.calpreset` with the extras, or `.syx`
+with the sounds alone, for a DW-8000 or another editor.
 
 ## Ableton Link
 
