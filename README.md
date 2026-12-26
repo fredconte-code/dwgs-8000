@@ -110,6 +110,11 @@ the host simulator and the layout.
 | `tests/run_tests.sh` | The tests, as CI and the release builder run them |
 | `fmhub.json`, `firmware.json` | The firmware described for the Firmware Hub |
 
+## Thanks
+
+To Olaf Bussmann, who found why the editor's Link tab did nothing, and why it found no networks with ABLETON LINK off:
+both fixed in the online editor.
+
 ## Licence
 
 GPL-3.0-only ([LICENSE](LICENSE)), by Conte Audio Lab. Built on fm1-base (MPL-2.0); [LICENSING.md](LICENSING.md)
