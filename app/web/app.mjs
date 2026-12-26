@@ -737,18 +737,31 @@ async function installKit() {
 }
 
 /* ---------------------------------------------------------------- Wi-Fi, for Ableton Link --- */
-// one request: the answer's lines, or null if it never ended
+async function ensureLink(statusId) {
+  if (midi.output) return true;
+  status(statusId, "Connecting to the FM-1…");
+  if (midi.access) await hello(); else await connect();
+  if (!midi.output) { status(statusId, `Not connected: ${$("link-text").textContent}`, "bad"); return false; }
+  status(statusId, "");
+  return true;
+}
+
+let wifiAsking = Promise.resolve();
+// one request at a time (an answer does not say whose it is): the answer's lines, or null if it never ended
 function wifiAsk(bytes, ms = 3000) {
-  const lines = [];
-  const answer = expect((b) => {
-    const a = W.answerIn(b);
-    if (!a) return null;
-    if (a.end) return lines;
-    lines.push(a.line);
-    return null;
-  }, ms);
-  send(bytes);
-  return answer;
+  const ask = () => {
+    const lines = [];
+    send(bytes);
+    return expect((b) => {
+      const a = W.answerIn(b);
+      if (!a) return null;
+      if (a.end) return lines;
+      lines.push(a.line);
+      return null;
+    }, ms);
+  };
+  wifiAsking = wifiAsking.then(ask, ask);
+  return wifiAsking;
 }
 
 async function wifiStatus() {
@@ -771,8 +784,12 @@ async function wifiKept() {
     const forget = Object.assign(document.createElement("button"), { className: "key wide", textContent: "Forget" });
     forget.onclick = async () => {
       if (!confirm(`Forget ${ssid}? The FM-1 no longer joins it until you join it here again.`)) return;
-      await wifiAsk(W.forgetFrame(i));
-      await wifiKept();
+      try {
+        await wifiAsk(W.forgetFrame(i));
+        await wifiKept();
+      } catch (e) {
+        status("wifi-status", `Not forgotten: ${e.message}`, "bad");
+      }
     };
     li.append(name, forget);
     return li;
@@ -780,24 +797,38 @@ async function wifiKept() {
 }
 
 async function wifiRefresh() {
-  if (!(await wifiLink("wifi-status"))) return;
-  await wifiStatus();
-  await wifiKept();
+  if (!(await ensureLink("wifi-status"))) return;
+  try {
+    await wifiStatus();
+    await wifiKept();
+  } catch (e) {
+    status("wifi-status", `Not read: ${e.message}`, "bad");
+  }
 }
 
 // the Wi-Fi left as GLOBAL's ABLETON LINK had it: off again after a scan or a join the page turned it on for
 async function withWifiOn(work) {
-  const wasOff = (await wifiStatus())?.state === "off";
+  let now = await wifiStatus();
+  const wasOff = now?.state === "off";
   if (wasOff) await wifiAsk(W.frame(W.OP.on));
   try {
+    for (let tries = 0; tries < 40 && (now?.state === "off" || now?.state === "starting"); tries++) {
+      await sleep(250);                           // the FM-1 ignores a scan or a join until its radio has started
+      now = await wifiStatus();
+    }
+    if (!now) throw new Error("no answer from the FM-1");
+    if (now.state === "off" || now.state === "starting") throw new Error("the FM-1's Wi-Fi did not start");
     return await work(wasOff);
   } finally {
-    if (wasOff) await wifiAsk(W.frame(W.OP.off));
+    if (wasOff) {
+      await wifiAsk(W.frame(W.OP.off));
+      await wifiStatus();
+    }
   }
 }
 
 async function wifiScan() {
-  if (!(await wifiLink("wifi-status"))) return;
+  if (!(await ensureLink("wifi-status"))) return;
   $("wifi-scan").disabled = true;
   status("wifi-status", "Looking for networks…");
   try {
@@ -815,6 +846,8 @@ async function wifiScan() {
     $("wifi-found").replaceChildren(new Option(nets.length ? "Pick a network" : "None found", ""),
       ...nets.map((n) => new Option(`${n.ssid} · ${n.rssi} dBm${n.secured ? "" : " · open: not joined"}`, n.ssid)));
     status("wifi-status", nets.length ? `${nets.length} found` : "None found: is the router's 2.4 GHz band on?", nets.length ? "" : "bad");
+  } catch (e) {
+    status("wifi-status", `No scan: ${e.message}`, "bad");
   } finally {
     $("wifi-scan").disabled = false;
   }
@@ -823,7 +856,7 @@ async function wifiScan() {
 async function wifiJoin() {
   const ssid = $("wifi-ssid").value;
   if (!ssid) { status("wifi-status", "Type or pick the network's name", "bad"); return; }
-  if (!(await wifiLink("wifi-status"))) return;
+  if (!(await ensureLink("wifi-status"))) return;
   const password = $("wifi-pass").value;
   $("wifi-join").disabled = true;
   status("wifi-status", `Joining ${ssid}…`);
@@ -844,6 +877,8 @@ async function wifiJoin() {
     else status("wifi-status", s ? `Not joined: ${s.why || "no answer from the network"}` : "No answer in 30 s: try again", "bad");
     await wifiStatus();
     await wifiKept();
+  } catch (e) {
+    status("wifi-status", `Not joined: ${e.message}`, "bad");
   } finally {
     $("wifi-join").disabled = false;
   }
