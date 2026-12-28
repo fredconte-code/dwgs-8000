@@ -12,8 +12,8 @@ The engine was ported from Python reference models and reverse-engineering notes
 manual, kept in the author's research repository and not published: comments that name `eg.py`, `dwgs.py`,
 `njm2069.py`, `rea.md` or `ui-reference.md` refer to them. The ROM addresses given are OS v13's.
 
-**Status:** 1.0.0, played on an FM-1. Installed from another firmware (InfeKt-FM1) and from M-VAVE's V15, and left
-for V15 again; the ROMs loaded from the page, the factory banks written from their tape dumps, the own banks installed
+**Status:** released, 1.2.0 (2026-12-18), and played on an FM-1. 1.0.0 was installed from another firmware (InfeKt-FM1)
+and from M-VAVE's V15, and left for V15 again; the ROMs loaded from the page, the factory banks written from their tape dumps, the own banks installed
 from the page, the editor following the panel both ways. Installing another firmware erases the loaded ROMs and the
 programs written: load them again after coming back. All tests pass in the host simulator.
 
